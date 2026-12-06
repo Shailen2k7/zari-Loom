@@ -9,6 +9,16 @@ import { categories, colourFamilies, occasions } from "@/config/site";
 import { BANNED, NOT_OFFERED } from "@/lib/listing";
 import type { Category, ProductStatus } from "@/lib/types";
 
+/** Turn a database failure into a sentence the owner can act on. */
+function saveError(err: unknown): { error: string } {
+  console.error("Admin save failed:", err);
+  const m = String((err as Error)?.message || err);
+  if (/fetch failed|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|network/i.test(m)) {
+    return { error: "Could not reach the database. Nothing was saved. Check that the Supabase project is running, then try again." };
+  }
+  return { error: "Could not save just now. Nothing was changed. Please try again." };
+}
+
 // ---- login ----
 const attempts = new Map<string, { n: number; until: number }>();
 
@@ -121,6 +131,14 @@ export type QuickFields = {
 
 export async function quickSave(code: string, f: QuickFields): Promise<{ ok: true; status: ProductStatus } | { error: string }> {
   const who = await requireAdmin();
+  try {
+    return await quickSaveInner(who, code, f);
+  } catch (err) {
+    return saveError(err);
+  }
+}
+
+async function quickSaveInner(who: string, code: string, f: QuickFields): Promise<{ ok: true; status: ProductStatus } | { error: string }> {
   const p = await store.getProduct(String(code));
   if (!p) return { error: "This piece no longer exists." };
   const name = String(f.name || "").trim().slice(0, 80);
@@ -156,6 +174,14 @@ export async function quickSave(code: string, f: QuickFields): Promise<{ ok: tru
 /** Reorder or remove a piece's photos. `urls` is the new order; the first photo becomes the cover. */
 export async function savePhotos(code: string, urls: string[]): Promise<{ ok: true } | { error: string }> {
   const who = await requireAdmin();
+  try {
+    return await savePhotosInner(who, code, urls);
+  } catch (err) {
+    return saveError(err);
+  }
+}
+
+async function savePhotosInner(who: string, code: string, urls: string[]): Promise<{ ok: true } | { error: string }> {
   const p = await store.getProduct(String(code));
   if (!p) return { error: "This piece no longer exists." };
   const byUrl = new Map(p.media.map((m) => [m.url, m]));
@@ -165,4 +191,22 @@ export async function savePhotos(code: string, urls: string[]): Promise<{ ok: tr
   await store.audit(who, "product.photos", `${p.code} ${next.length} photos`);
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/** Permanently delete a piece. Pieces that appear in any order are kept (hide them instead) so order history stays intact. */
+export async function deletePiece(code: string): Promise<{ ok: true } | { error: string }> {
+  const who = await requireAdmin();
+  try {
+    const p = await store.getProduct(String(code));
+    if (!p) return { ok: true };
+    if (await store.productInOrders(p.code)) {
+      return { error: "This piece is in a past order, so it is kept for your records. Use Hide from store instead." };
+    }
+    await store.deleteProduct(p.code);
+    await store.audit(who, "product.deleted", `${p.code} ${p.name}`);
+    revalidatePath("/", "layout");
+    return { ok: true };
+  } catch (err) {
+    return saveError(err);
+  }
 }

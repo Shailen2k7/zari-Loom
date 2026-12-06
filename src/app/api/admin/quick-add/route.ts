@@ -21,6 +21,21 @@ function uniqueName(name: string, colour: string, taken: string[]) {
 }
 
 export async function POST(req: Request) {
+  try {
+    return await handle(req);
+  } catch (err) {
+    console.error("Quick add failed:", err);
+    const m = String((err as Error)?.message || err);
+    const offline = /fetch failed|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|network/i.test(m);
+    return Response.json({
+      error: offline
+        ? "Could not reach the database, so the photo was not saved. Check that the Supabase project is running, then try again."
+        : "The photo could not be saved just now. Please try again.",
+    }, { status: offline ? 503 : 500 });
+  }
+}
+
+async function handle(req: Request) {
   const who = await currentAdmin();
   if (!who) return Response.json({ error: "Please sign in again." }, { status: 401 });
   const started = Date.now();
@@ -71,6 +86,7 @@ export async function POST(req: Request) {
   };
   const code = await store.createProduct(draft);
   const product: Product = { ...draft, code };
+  revalidatePath("/admin", "layout");
   await store.audit(who, "product.drafted", `${code} ${ai ? "by AI" : "manual"} in ${((Date.now() - started) / 1000).toFixed(1)}s`);
   return Response.json({ product, ai: Boolean(ai), aiEnabled, ms: Date.now() - started });
 }

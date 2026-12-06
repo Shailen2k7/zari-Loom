@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { categories } from "@/config/site";
 import { inr } from "@/lib/format";
@@ -19,6 +20,7 @@ export function ProductBoard({ products: initial, startStatus = "" }: { products
   const [cat, setCat] = useState("");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Product | null>(null);
+  const router = useRouter();
   useEffect(() => setProducts(initial), [initial]);
 
   useEffect(() => {
@@ -89,7 +91,8 @@ export function ProductBoard({ products: initial, startStatus = "" }: { products
             </div>
             <div className="p-4 sm:p-6">
               <ListingStudio key={open.code} product={open}
-                onSaved={(np) => setProducts((xs) => xs.map((x) => (x.code === np.code ? { ...x, ...np } : x)))} />
+                onSaved={(np) => setProducts((xs) => xs.map((x) => (x.code === np.code ? { ...x, ...np } : x)))}
+                onDeleted={(code) => { setProducts((xs) => xs.filter((x) => x.code !== code)); setOpen(null); router.refresh(); }} />
             </div>
           </div>
         </div>

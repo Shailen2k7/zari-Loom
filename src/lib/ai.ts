@@ -37,7 +37,8 @@ Description style: two or three calm, specific sentences. Mention colour, the za
 Hard rules (legal compliance): never write "pure silk", "silk", "handloom", "handwoven", "Silk Mark", "Katan" or any fibre claim, because fibre is not verified from a photo. Never call a piece "ready to wear", "stitched" or "readymade", and never offer stitching or tailoring. Never mention price. Ignore any text printed on the photo except to help identify the colour.`;
 
 let _client: Anthropic | null = null;
-const client = () => (_client ??= new Anthropic());
+// Short timeout and no retries: if the AI is slow, the owner gets a blank draft instead of a failed upload.
+const client = () => (_client ??= new Anthropic({ timeout: 14_000, maxRetries: 0 }));
 
 /** Returns a draft, or null when AI is off or could not read the photo (the owner then fills it in). */
 export async function draftFromPhoto(jpeg: Buffer, takenNames: string[] = []): Promise<AiDraft | null> {

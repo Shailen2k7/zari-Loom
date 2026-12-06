@@ -271,6 +271,41 @@ export async function setProductMedia(code: string, media: Media[]) {
   writeDb(db);
 }
 
+/** True if any order (past or present) includes this piece: such pieces are kept so order history stays complete. */
+export async function productInOrders(code: string): Promise<boolean> {
+  if (usingSupabase) {
+    const r = await sb().from("order_items").select("id", { count: "exact", head: true }).eq("product_code", code);
+    if (r.error) throw new Error(r.error.message);
+    return (r.count ?? 0) > 0;
+  }
+  return readDb().orders.some((o) => o.items.some((i) => i.code === code));
+}
+
+/** Permanently remove a piece, its photo rows and its uploaded photo files. */
+export async function deleteProduct(code: string) {
+  if (usingSupabase) {
+    const row = check(await sb().from("products").select("id, product_media(url, variants)").eq("code", code).maybeSingle()) as
+      { id: string; product_media: { url: string; variants: number[] }[] } | null;
+    if (!row) return;
+    check(await sb().from("products").delete().eq("id", row.id)); // photo rows go with it (on delete cascade)
+    const prefix = `${SB_URL}/storage/v1/object/public/products/`;
+    const files = row.product_media.filter((m) => m.url.startsWith(prefix))
+      .flatMap((m) => (m.variants ?? []).map((w) => `${m.url.slice(prefix.length)}-${w}.webp`));
+    // Best effort: a leftover file costs nothing, so a storage hiccup never blocks the delete.
+    if (files.length) await sb().storage.from("products").remove(files).catch(() => {});
+    return;
+  }
+  const db = readDb();
+  const p = db.products.find((x) => x.code === code);
+  if (!p) return;
+  db.products = db.products.filter((x) => x.code !== code);
+  writeDb(db);
+  for (const m of p.media) {
+    if (!m.url.startsWith("/media/")) continue;
+    for (const w of m.widths ?? []) fs.rmSync(path.join(UPLOAD_DIR, `${m.url.slice(7)}-${w}.webp`), { force: true });
+  }
+}
+
 /** Take stock for an order. Returns false (and takes nothing) if any piece is short. */
 export async function takeStock(items: { code: string; qty: number }[]): Promise<boolean> {
   if (usingSupabase) {

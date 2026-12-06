@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Product } from "@/lib/types";
 import { ListingStudio } from "./ListingStudio";
@@ -94,6 +95,7 @@ function StageList({ it, aiOn, now }: { it: Item; aiOn: boolean; now: number }) 
 }
 
 export function QuickAdd({ aiOn }: { aiOn: boolean }) {
+  const router = useRouter();
   const [items, setItems] = useState<Item[]>([]);
   const [group, setGroup] = useState(false);
   const [over, setOver] = useState(false);
@@ -145,7 +147,9 @@ export function QuickAdd({ aiOn }: { aiOn: boolean }) {
       }
     };
     await Promise.all([worker(), worker(), worker()]);
-  }, [group]);
+    // New drafts now exist on the server: refresh the counts and the photo wall below.
+    router.refresh();
+  }, [group, router]);
 
   // Files dragged onto the window (not while a piece is open for editing, which has its own photo drop).
   useEffect(() => {
@@ -305,7 +309,8 @@ export function QuickAdd({ aiOn }: { aiOn: boolean }) {
                   {it.open && (
                     <div className="p-3 sm:p-4">
                       <ListingStudio key={it.product.code} product={it.product} reveal
-                        onSaved={(np) => patch(it.id, { product: np })} />
+                        onSaved={(np) => patch(it.id, { product: np })}
+                        onDeleted={() => { setItems((xs) => xs.filter((x) => x.id !== it.id)); router.refresh(); }} />
                     </div>
                   )}
                 </div>

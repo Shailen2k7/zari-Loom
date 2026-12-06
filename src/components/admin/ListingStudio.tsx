@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { quickSave, savePhotos, type QuickFields } from "@/app/admin/actions";
+import { deletePiece, quickSave, savePhotos, type QuickFields } from "@/app/admin/actions";
 import { categories, colourFamilies, delivery, occasions, site } from "@/config/site";
 import { inr, mediaSrc, stockLabel } from "@/lib/format";
 import { productHref } from "@/lib/seo";
@@ -54,8 +54,13 @@ function PhotoManager({ code, media, setMedia }: { code: string; media: Media[];
 
   async function persist(next: Media[], before: Media[]) {
     setMedia(next);
-    const r = await savePhotos(code, next.map((m) => m.url));
-    if ("error" in r) { setMedia(before); setMsg(r.error); } else setMsg("");
+    try {
+      const r = await savePhotos(code, next.map((m) => m.url));
+      if ("error" in r) { setMedia(before); setMsg(r.error); } else setMsg("");
+    } catch {
+      setMedia(before);
+      setMsg("Could not save the photo order. Check the internet and try again.");
+    }
   }
   const move = (i: number, to: number) => {
     if (to < 0 || to >= media.length) return;
@@ -222,8 +227,8 @@ function LiveBurst() {
  * The whole listing on one screen: photos, every field, and a live preview of the store page.
  * Used for fresh AI drafts and for editing pieces already in the catalogue.
  */
-export function ListingStudio({ product, onSaved, reveal = false }: {
-  product: Product; onSaved?: (p: Product) => void; reveal?: boolean;
+export function ListingStudio({ product, onSaved, onDeleted, reveal = false }: {
+  product: Product; onSaved?: (p: Product) => void; onDeleted?: (code: string) => void; reveal?: boolean;
 }) {
   const [f, setF] = useState<QuickFields>(() => fieldsOf(product));
   const [saved, setSaved] = useState<QuickFields>(() => fieldsOf(product));
@@ -239,7 +244,13 @@ export function ListingStudio({ product, onSaved, reveal = false }: {
 
   function save(next: ProductStatus) {
     start(async () => {
-      const r = await quickSave(product.code, { ...f, status: next });
+      let r: Awaited<ReturnType<typeof quickSave>>;
+      try {
+        r = await quickSave(product.code, { ...f, status: next });
+      } catch {
+        setMsg({ ok: false, text: "Could not save. Check the internet, or sign in again, then try once more." });
+        return;
+      }
       if ("error" in r) { setMsg({ ok: false, text: r.error }); return; }
       const wasLive = status === "live";
       setStatus(r.status);
@@ -397,6 +408,7 @@ export function ListingStudio({ product, onSaved, reveal = false }: {
             )}
           </div>
           {dirty && !pending && <p className="mt-2 text-center text-xs text-amber">You have unsaved changes</p>}
+          <DeletePiece code={product.code} name={saved.name || product.name} onDeleted={onDeleted} />
         </div>
 
         <div className={reveal ? "fade-up" : ""} style={reveal ? { animationDelay: "200ms" } : undefined}>
@@ -414,4 +426,41 @@ export function Thumb({ p, className = "" }: { p: Product; className?: string })
   if (!m) return <span className={`block aspect-[3/4] rounded-lg bg-tint ${className}`} />;
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={mediaSrc(m, 480)} width={m.width} height={m.height} alt="" loading="lazy" className={`block h-auto w-full rounded-lg ${className}`} />;
+}
+
+/** Delete sits apart from the main buttons and always asks first. */
+function DeletePiece({ code, name, onDeleted }: { code: string; name: string; onDeleted?: (code: string) => void }) {
+  const [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  async function run() {
+    setBusy(true);
+    setErr("");
+    try {
+      const r = await deletePiece(code);
+      if ("error" in r) setErr(r.error);
+      else onDeleted?.(code);
+    } catch {
+      setErr("Could not delete. Check the internet and try again.");
+    }
+    setBusy(false);
+  }
+  if (!ask) {
+    return (
+      <div className="mt-5 border-t border-line pt-3 text-center">
+        <button type="button" onClick={() => setAsk(true)} className="min-h-10 text-sm font-medium text-rose underline-offset-4 hover:underline">Delete piece</button>
+      </div>
+    );
+  }
+  return (
+    <div role="alertdialog" aria-label={`Delete ${name}`} className="pop-in mt-5 rounded-xl border border-rose/30 bg-rose/5 p-3.5">
+      <p className="text-sm font-semibold">Delete {name} #{code}?</p>
+      <p className="mt-1 text-xs text-muted">The piece and its photos are removed for good. This cannot be undone.</p>
+      {err && <p role="alert" className="mt-2 text-xs font-medium text-rose">{err}</p>}
+      <div className="mt-3 flex gap-2">
+        <button type="button" disabled={busy} onClick={run} className="btn !min-h-10 flex-1 bg-rose text-white hover:bg-rose/90">{busy ? "Deleting…" : "Yes, delete"}</button>
+        <button type="button" disabled={busy} onClick={() => { setAsk(false); setErr(""); }} className="btn btn-ghost !min-h-10 flex-1">Keep it</button>
+      </div>
+    </div>
+  );
 }
