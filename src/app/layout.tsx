@@ -1,16 +1,23 @@
 import type { Metadata, Viewport } from "next";
-import { Manrope, Playfair_Display } from "next/font/google";
+import localFont from "next/font/local";
 import { ShopProvider } from "@/components/Shop";
 import { site } from "@/config/site";
 import "./globals.css";
 
 // Playfair Display: rich, high-contrast serif with real weight (headlines, prices, the brand).
 // Manrope: crisp modern sans for everything you read and tap. No hairline-thin weights anywhere.
-const display = Playfair_Display({
-  subsets: ["latin"], weight: ["500", "600", "700"], style: ["normal", "italic"],
-  variable: "--font-display-face", display: "swap",
+// Both fonts are kept in src/fonts (open licence, latin, variable weight), so builds never depend on Google Fonts.
+const display = localFont({
+  src: [
+    { path: "../fonts/playfair-display.woff2", weight: "500 700", style: "normal" },
+    { path: "../fonts/playfair-display-italic.woff2", weight: "500 700", style: "italic" },
+  ],
+  variable: "--font-display-face", display: "swap", fallback: ["Georgia", "serif"],
 });
-const body = Manrope({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-body-face", display: "swap" });
+const body = localFont({
+  src: [{ path: "../fonts/manrope.woff2", weight: "400 700", style: "normal" }],
+  variable: "--font-body-face", display: "swap", fallback: ["system-ui", "sans-serif"],
+});
 
 const description =
   "Banarasi sarees, Anarkalis and suit sets woven in Varanasi, each shown on a model. Shipping across India. Buy online or on WhatsApp.";
