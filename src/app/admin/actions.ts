@@ -128,7 +128,8 @@ export async function setTrialStatus(form: FormData) {
 export type QuickFields = {
   name: string; price: number; stock: number; category: string; colour: string; colourHex: string; colourFamily: string;
   weave: string; occasion: string[]; description: string; featured: boolean; silkMark: boolean; status: ProductStatus;
-  details: SellDetails;
+  /** Left out by older editors: then the saved details are kept as they are. */
+  details?: SellDetails;
   /** Private: never shown to shoppers. Left out when not loaded yet, so a save never wipes them. */
   rules?: SalesRules;
 };
@@ -209,7 +210,7 @@ async function quickSaveInner(who: string, code: string, f: QuickFields): Promis
     colourFamily: colourFamilies.some((c) => c.slug === f.colourFamily) ? f.colourFamily : p.colourFamily,
     weave: String(f.weave || "").trim().slice(0, 40),
     occasion: (Array.isArray(f.occasion) ? f.occasion : []).filter((o) => occasions.some((x) => x.slug === o)).slice(0, 4),
-    details,
+    ...(f.details ? { details } : {}),
   });
   if (f.rules) await store.setSalesRules(p.code, rules);
   await store.audit(who, p.status !== "live" && status === "live" ? "product.published" : "product.updated", `${p.code} ₹${price} stock ${stock} ${status}`);

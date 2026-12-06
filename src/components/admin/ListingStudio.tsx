@@ -12,7 +12,10 @@ const chip = (on: boolean) =>
   `inline-flex min-h-8 items-center rounded-full border px-3 text-[0.8125rem] font-medium transition ${
     on ? "border-peacock bg-peacock text-white" : "border-line bg-white text-ink hover:border-peacock"}`;
 
-const fieldsOf = (p: Product): QuickFields => ({
+/** The editor always carries selling details (the save action also accepts older callers without them). */
+type Fields = QuickFields & { details: SellDetails };
+
+const fieldsOf = (p: Product): Fields => ({
   name: p.name, price: p.price, stock: p.stock, category: p.category, colour: p.colour, colourHex: p.colourHex,
   colourFamily: p.colourFamily, weave: p.weave, occasion: p.occasion, description: p.description,
   featured: p.featured, silkMark: p.silkMark, status: p.status, details: p.details ?? {},
@@ -146,7 +149,7 @@ function PhotoManager({ code, media, setMedia }: { code: string; media: Media[];
 }
 
 /** What shoppers will see: the product page, as you type. */
-function StorePreview({ p, f, media, reveal }: { p: Product; f: QuickFields; media: Media[]; reveal: boolean }) {
+function StorePreview({ p, f, media, reveal }: { p: Product; f: Fields; media: Media[]; reveal: boolean }) {
   const [shown, setShown] = useState(0);
   useEffect(() => { if (shown >= media.length) setShown(0); }, [media.length, shown]);
   const cover = media[shown] ?? media[0];
@@ -231,8 +234,8 @@ function LiveBurst() {
 export function ListingStudio({ product, onSaved, onDeleted, reveal = false }: {
   product: Product; onSaved?: (p: Product) => void; onDeleted?: (code: string) => void; reveal?: boolean;
 }) {
-  const [f, setF] = useState<QuickFields>(() => fieldsOf(product));
-  const [saved, setSaved] = useState<QuickFields>(() => fieldsOf(product));
+  const [f, setF] = useState<Fields>(() => fieldsOf(product));
+  const [saved, setSaved] = useState<Fields>(() => fieldsOf(product));
   const [media, setMediaState] = useState<Media[]>(product.media);
   const [status, setStatus] = useState<ProductStatus>(product.status);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -256,7 +259,7 @@ export function ListingStudio({ product, onSaved, onDeleted, reveal = false }: {
   const setDetail = <K extends keyof SellDetails>(k: K, v: SellDetails[K]) => { setF((x) => ({ ...x, details: { ...x.details, [k]: v } })); setMsg(null); };
   useEffect(() => setMediaState(product.media), [product.media]);
   const setMedia = (m: Media[]) => { setMediaState(m); onSaved?.({ ...product, ...f, media: m, status, category: f.category as Product["category"] }); };
-  const set = <K extends keyof QuickFields>(k: K, v: QuickFields[K]) => { setF((x) => ({ ...x, [k]: v })); setMsg(null); };
+  const set = <K extends keyof Fields>(k: K, v: Fields[K]) => { setF((x) => ({ ...x, [k]: v })); setMsg(null); };
   const dirty = JSON.stringify({ ...f, status: 0 }) !== JSON.stringify({ ...saved, status: 0 }) || JSON.stringify(rules) !== JSON.stringify(savedRules);
 
   function save(next: ProductStatus) {
