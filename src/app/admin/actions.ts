@@ -6,8 +6,9 @@ import { nextStatus, statusTemplate } from "@/lib/orders";
 import { endSession, requireAdmin, safeEqual, startSession } from "@/lib/session";
 import * as store from "@/lib/store";
 import { categories, colourFamilies, occasions } from "@/config/site";
-import { BANNED, NOT_OFFERED } from "@/lib/listing";
-import type { Category, ProductStatus } from "@/lib/types";
+import { BANNED, NOT_OFFERED, cleanDetails } from "@/lib/listing";
+import { MAX_DISCOUNT_CAP, checkRules } from "@/lib/bargain";
+import type { Category, ProductStatus, SalesRules, SellDetails } from "@/lib/types";
 
 /** Turn a database failure into a sentence the owner can act on. */
 function saveError(err: unknown): { error: string } {
@@ -127,7 +128,35 @@ export async function setTrialStatus(form: FormData) {
 export type QuickFields = {
   name: string; price: number; stock: number; category: string; colour: string; colourHex: string; colourFamily: string;
   weave: string; occasion: string[]; description: string; featured: boolean; silkMark: boolean; status: ProductStatus;
+  details: SellDetails;
+  /** Private: never shown to shoppers. Left out when not loaded yet, so a save never wipes them. */
+  rules?: SalesRules;
 };
+
+/** Load the private selling rules for one piece, plus the store default. Admin only. */
+export async function getSalesInfo(code: string): Promise<{ rules: SalesRules; defaultPct: number } | { error: string }> {
+  await requireAdmin();
+  try {
+    const [rules, defaultPct] = await Promise.all([store.getSalesRules(String(code)), store.getDefaultDiscount()]);
+    return { rules, defaultPct };
+  } catch (err) {
+    return saveError(err);
+  }
+}
+
+/** Change the store-wide bargaining default (used for pieces with no limit of their own). */
+export async function saveDefaultDiscount(pct: number): Promise<{ ok: true; pct: number } | { error: string }> {
+  const who = await requireAdmin();
+  const n = Math.floor(Number(pct));
+  if (!Number.isFinite(n) || n < 0 || n > MAX_DISCOUNT_CAP) return { error: `Pick a number from 0 to ${MAX_DISCOUNT_CAP}.` };
+  try {
+    await store.setDefaultDiscount(n);
+    await store.audit(who, "rules.default_discount", `${n}%`);
+    return { ok: true, pct: n };
+  } catch (err) {
+    return saveError(err);
+  }
+}
 
 export async function quickSave(code: string, f: QuickFields): Promise<{ ok: true; status: ProductStatus } | { error: string }> {
   const who = await requireAdmin();
@@ -154,6 +183,21 @@ async function quickSaveInner(who: string, code: string, f: QuickFields): Promis
     return { error: 'Remove "pure silk", "handloom" or "Silk Mark" from the text, or tick Silk Mark if this piece is certified.' };
   }
   if (NOT_OFFERED.test(`${name} ${description}`)) return { error: "We sell unstitched fabric only. Remove ready-to-wear, stitching or trial wording." };
+
+  // Selling details and private rules. The assistant repeats these to shoppers, so the same wording rules apply.
+  const raw = f.details ?? {};
+  const detailText = [raw.zari, raw.motif, raw.border, raw.pallu, raw.styling, raw.suits].filter(Boolean).join(" ");
+  const salesNotes = String(f.rules?.salesNotes ?? "").trim().slice(0, 600);
+  if (!f.silkMark && BANNED.test(`${detailText} ${salesNotes}`)) {
+    return { error: 'Selling details and sales notes cannot say "pure silk", "handloom" or "Silk Mark" unless Silk Mark is ticked.' };
+  }
+  if (NOT_OFFERED.test(`${detailText} ${salesNotes}`)) return { error: "Selling details and sales notes cannot offer stitching, ready-to-wear or trials." };
+  const num = (v: unknown) => (v === null || v === undefined || v === "" ? null : Math.floor(Number(v)));
+  const rules: SalesRules = { floorPrice: num(f.rules?.floorPrice), maxDiscountPct: num(f.rules?.maxDiscountPct), salesNotes };
+  const ruleError = f.rules ? checkRules(price, rules) : "";
+  if (ruleError) return { error: ruleError };
+  const details = cleanDetails(raw, Boolean(f.silkMark));
+
   let status = f.status;
   if (stock === 0 && status === "live") status = "sold_out";
   if (stock > 0 && status === "sold_out") status = "live";
@@ -165,7 +209,9 @@ async function quickSaveInner(who: string, code: string, f: QuickFields): Promis
     colourFamily: colourFamilies.some((c) => c.slug === f.colourFamily) ? f.colourFamily : p.colourFamily,
     weave: String(f.weave || "").trim().slice(0, 40),
     occasion: (Array.isArray(f.occasion) ? f.occasion : []).filter((o) => occasions.some((x) => x.slug === o)).slice(0, 4),
+    details,
   });
+  if (f.rules) await store.setSalesRules(p.code, rules);
   await store.audit(who, p.status !== "live" && status === "live" ? "product.published" : "product.updated", `${p.code} ₹${price} stock ${stock} ${status}`);
   revalidatePath("/", "layout");
   return { ok: true, status };

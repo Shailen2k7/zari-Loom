@@ -48,6 +48,21 @@ export const occasions = [
   { slug: "gifts", label: "Gifts under ₹5,000", blurb: "Pieces that travel well" },
 ] as const;
 
+/** Who or what a piece is best for: used by the WhatsApp assistant to match pieces to a shopper. */
+export const bestFor = [
+  { slug: "bride", label: "Bride" },
+  { slug: "bride-family", label: "Bride's family" },
+  { slug: "wedding-guest", label: "Wedding guest" },
+  { slug: "festive", label: "Festive and puja" },
+  { slug: "party", label: "Evening party" },
+  { slug: "office", label: "Office and formal" },
+  { slug: "gift", label: "Gifting" },
+  { slug: "everyday", label: "Light everyday" },
+] as const;
+
+/** Bargaining default when a piece has no limit of its own. The owner can change it in the dashboard. */
+export const DEFAULT_MAX_DISCOUNT_PCT = 10;
+
 export const priceBands = [
   { slug: "under-3000", label: "Under ₹3,000", min: 0, max: 2999 },
   { slug: "3000-5000", label: "₹3,000 to ₹5,000", min: 3000, max: 5000 },

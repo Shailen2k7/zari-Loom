@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { deletePiece, quickSave, savePhotos, type QuickFields } from "@/app/admin/actions";
-import { categories, colourFamilies, delivery, occasions, site } from "@/config/site";
+import { deletePiece, getSalesInfo, quickSave, saveDefaultDiscount, savePhotos, type QuickFields } from "@/app/admin/actions";
+import { bestFor, categories, colourFamilies, delivery, occasions, site } from "@/config/site";
 import { inr, mediaSrc, stockLabel } from "@/lib/format";
 import { productHref } from "@/lib/seo";
-import type { Media, Product, ProductStatus } from "@/lib/types";
+import { MAX_DISCOUNT_CAP, checkRules, lowestPrice, sellChecks, sellReady } from "@/lib/bargain";
+import type { Media, Product, ProductStatus, SalesRules, SellDetails } from "@/lib/types";
 import { uploadPhoto } from "./upload";
 
 const chip = (on: boolean) =>
@@ -14,7 +15,7 @@ const chip = (on: boolean) =>
 const fieldsOf = (p: Product): QuickFields => ({
   name: p.name, price: p.price, stock: p.stock, category: p.category, colour: p.colour, colourHex: p.colourHex,
   colourFamily: p.colourFamily, weave: p.weave, occasion: p.occasion, description: p.description,
-  featured: p.featured, silkMark: p.silkMark, status: p.status,
+  featured: p.featured, silkMark: p.silkMark, status: p.status, details: p.details ?? {},
 });
 
 /** Types text out once, for the first reveal of an AI draft. */
@@ -237,16 +238,32 @@ export function ListingStudio({ product, onSaved, onDeleted, reveal = false }: {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [justLive, setJustLive] = useState(false);
   const [pending, start] = useTransition();
+  // Private bargaining rules load separately (they never travel with the product to the storefront).
+  const [rules, setRules] = useState<SalesRules | null>(null);
+  const [savedRules, setSavedRules] = useState<SalesRules | null>(null);
+  const [defaultPct, setDefaultPct] = useState<number | null>(null);
+  const [rulesError, setRulesError] = useState("");
+  useEffect(() => {
+    let off = false;
+    getSalesInfo(product.code).then((r) => {
+      if (off) return;
+      if ("error" in r) return setRulesError(r.error);
+      setRules(r.rules); setSavedRules(r.rules); setDefaultPct(r.defaultPct);
+    }).catch(() => !off && setRulesError("Could not load the bargaining limits. Refresh to try again."));
+    return () => { off = true; };
+  }, [product.code]);
+  const setRule = <K extends keyof SalesRules>(k: K, v: SalesRules[K]) => { setRules((x) => (x ? { ...x, [k]: v } : x)); setMsg(null); };
+  const setDetail = <K extends keyof SellDetails>(k: K, v: SellDetails[K]) => { setF((x) => ({ ...x, details: { ...x.details, [k]: v } })); setMsg(null); };
   useEffect(() => setMediaState(product.media), [product.media]);
   const setMedia = (m: Media[]) => { setMediaState(m); onSaved?.({ ...product, ...f, media: m, status, category: f.category as Product["category"] }); };
   const set = <K extends keyof QuickFields>(k: K, v: QuickFields[K]) => { setF((x) => ({ ...x, [k]: v })); setMsg(null); };
-  const dirty = JSON.stringify({ ...f, status: 0 }) !== JSON.stringify({ ...saved, status: 0 });
+  const dirty = JSON.stringify({ ...f, status: 0 }) !== JSON.stringify({ ...saved, status: 0 }) || JSON.stringify(rules) !== JSON.stringify(savedRules);
 
   function save(next: ProductStatus) {
     start(async () => {
       let r: Awaited<ReturnType<typeof quickSave>>;
       try {
-        r = await quickSave(product.code, { ...f, status: next });
+        r = await quickSave(product.code, { ...f, status: next, ...(rules ? { rules } : {}) });
       } catch {
         setMsg({ ok: false, text: "Could not save. Check the internet, or sign in again, then try once more." });
         return;
@@ -255,6 +272,7 @@ export function ListingStudio({ product, onSaved, onDeleted, reveal = false }: {
       const wasLive = status === "live";
       setStatus(r.status);
       setSaved({ ...f, status: r.status });
+      if (rules) setSavedRules(rules);
       setJustLive(r.status === "live" && !wasLive);
       setMsg(r.status === "live" ? (wasLive ? { ok: true, text: "Changes are live on the store." } : null) : { ok: true, text: r.status === "draft" ? "Saved as a draft. Only you can see it." : "Saved." });
       onSaved?.({ ...product, ...f, media, status: r.status, category: f.category as Product["category"] });
@@ -263,13 +281,11 @@ export function ListingStudio({ product, onSaved, onDeleted, reveal = false }: {
 
   const live = status === "live";
   const url = productHref({ code: product.code, name: saved.name });
-  const steps = [
-    { label: "Photos", done: media.length > 0 },
-    { label: "Name and price", done: Boolean(f.name.trim()) && f.price > 0 },
-    { label: "Details", done: Boolean(f.colour && f.weave && f.occasion.length) },
-    { label: "Description", done: f.description.trim().length >= 60 },
-  ];
+  const steps = sellChecks({ ...f, media }, rules);
   const ready = steps.filter((s) => s.done).length;
+  const botReady = sellReady(steps);
+  const ruleProblem = rules ? checkRules(f.price, rules) : "";
+  const bottom = rules && defaultPct !== null && f.price > 0 && !ruleProblem ? lowestPrice(f.price, rules, defaultPct) : null;
 
   return (
     <div className="@container">
@@ -348,6 +364,72 @@ export function ListingStudio({ product, onSaved, onDeleted, reveal = false }: {
             </label>
           </div>
         </Section>
+
+        <Section title="Selling details" hint="The WhatsApp assistant uses these to pick and pitch pieces" reveal={reveal} delay={330}>
+          <div className="grid gap-3 @md:grid-cols-2">
+            {([
+              ["zari", "Zari", "e.g. Antique gold zari"],
+              ["motif", "Motif style", "e.g. Jangla jaal, Butidar"],
+              ["border", "Border", "e.g. Broad kalga border"],
+              ["pallu", "Pallu or dupatta ends", "e.g. Heavy pallu with peacocks"],
+            ] as const).map(([k, label, ph]) => (
+              <label key={k} className="block">
+                <span className="field-label">{label}</span>
+                <input value={f.details[k] ?? ""} onChange={(e) => setDetail(k, e.target.value)} className="field" placeholder={ph} maxLength={80} />
+              </label>
+            ))}
+          </div>
+          <span className="field-label mt-4">Best for</span>
+          <div className="flex flex-wrap gap-2">
+            {bestFor.map((b) => {
+              const list = f.details.bestFor ?? [];
+              const on = list.includes(b.slug);
+              return <button key={b.slug} type="button" aria-pressed={on} className={chip(on)} onClick={() => setDetail("bestFor", on ? list.filter((x) => x !== b.slug) : [...list, b.slug])}>{b.label}</button>;
+            })}
+          </div>
+          <label className="mt-4 block">
+            <span className="field-label">Styling tip</span>
+            <input value={f.details.styling ?? ""} onChange={(e) => setDetail("styling", e.target.value)} className="field" placeholder="e.g. Pair with kundan jewellery and a gold blouse" maxLength={240} />
+          </label>
+          <label className="mt-3 block">
+            <span className="field-label">Who it suits</span>
+            <input value={f.details.suits ?? ""} onChange={(e) => setDetail("suits", e.target.value)} className="field" placeholder="e.g. Lovely on deeper skin tones" maxLength={160} />
+          </label>
+        </Section>
+
+        <Section title="Bargaining" hint="Private · shoppers never see this" reveal={reveal} delay={390}>
+          {!rules ? (
+            <p className="text-sm text-muted">{rulesError || "Loading your limits…"}</p>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="field-label">Lowest price (₹)</span>
+                  <input value={rules.floorPrice ?? ""} inputMode="numeric" placeholder="Not set"
+                    onChange={(e) => { const v = e.target.value.replace(/\D/g, ""); setRule("floorPrice", v ? Number(v) : null); }} className="field font-semibold" />
+                </label>
+                <label className="block">
+                  <span className="field-label">Max discount (%)</span>
+                  <input value={rules.maxDiscountPct ?? ""} inputMode="numeric" placeholder={defaultPct !== null ? `Default ${defaultPct}%` : ""}
+                    onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 2); setRule("maxDiscountPct", v ? Number(v) : null); }} className="field font-semibold" />
+                </label>
+              </div>
+              {ruleProblem ? (
+                <p role="alert" className="mt-2 text-sm font-medium text-rose">{ruleProblem}</p>
+              ) : bottom !== null && (
+                <p className="mt-2 rounded-lg bg-tint px-3 py-2 text-sm text-peacock">
+                  The assistant can come down to <strong>{inr(bottom)}</strong>{bottom < f.price ? ` (${Math.round(((f.price - bottom) / f.price) * 100)}% off ${inr(f.price)})` : ", so no discount"} and never lower.
+                </p>
+              )}
+              <label className="mt-4 block">
+                <span className="field-label flex justify-between">Sales notes <span className="font-normal">{rules.salesNotes.length}/600</span></span>
+                <textarea value={rules.salesNotes} onChange={(e) => setRule("salesNotes", e.target.value)} rows={2} maxLength={600} className="field leading-relaxed"
+                  placeholder="In your words, e.g. Best seller for winter weddings. Mothers of the bride love it." />
+              </label>
+              <DefaultDiscount pct={defaultPct} onChange={setDefaultPct} />
+            </>
+          )}
+        </Section>
       </div>
 
       <aside className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3 @4xl:sticky @4xl:top-4 @4xl:self-start">
@@ -371,16 +453,19 @@ export function ListingStudio({ product, onSaved, onDeleted, reveal = false }: {
                   <span className={`h-2 w-2 rounded-full ${live ? "bg-[#2fa866] pulse-ring" : status === "sold_out" ? "bg-rose" : "bg-marigold"}`} />
                   {live ? "Live" : status === "sold_out" ? "Sold out" : "Draft · only you can see it"}
                 </span>
-                <span className="text-xs text-muted">{ready}/4 ready</span>
+                <span className="text-xs text-muted">{ready}/{steps.length} ready</span>
               </div>
-              <ol className="mt-3 grid grid-cols-4 gap-1.5">
+              <ol className="mt-3 grid grid-cols-3 gap-1.5">
                 {steps.map((s) => (
                   <li key={s.label}>
                     <span className={`block h-1.5 rounded-full transition-colors duration-500 ${s.done ? "bg-peacock" : "bg-line"}`} />
-                    <span className={`mt-1 block text-[0.6875rem] leading-tight ${s.done ? "text-ink" : "text-muted"}`}>{s.label}</span>
+                    <span className={`mt-1 block text-[0.6875rem] leading-tight ${s.done ? "text-ink" : "text-muted"}`}>{s.label}{!s.required && !s.done ? " (default)" : ""}</span>
                   </li>
                 ))}
               </ol>
+              <p className={`mt-3 rounded-lg px-3 py-2 text-xs font-medium ${botReady ? "bg-[#e3f1e8] text-[#17613a]" : "bg-mist text-muted"}`}>
+                {botReady ? "WhatsApp assistant can offer this piece once it is live." : "Finish the grey steps so the WhatsApp assistant can offer this piece."}
+              </p>
             </>
           )}
 
@@ -461,6 +546,41 @@ function DeletePiece({ code, name, onDeleted }: { code: string; name: string; on
         <button type="button" disabled={busy} onClick={run} className="btn !min-h-10 flex-1 bg-rose text-white hover:bg-rose/90">{busy ? "Deleting…" : "Yes, delete"}</button>
         <button type="button" disabled={busy} onClick={() => { setAsk(false); setErr(""); }} className="btn btn-ghost !min-h-10 flex-1">Keep it</button>
       </div>
+    </div>
+  );
+}
+
+/** Store-wide default, shown under the bargaining fields. Saves on its own. */
+function DefaultDiscount({ pct, onChange }: { pct: number | null; onChange: (n: number) => void }) {
+  const [edit, setEdit] = useState(false);
+  const [v, setV] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (pct === null) return null;
+  if (!edit) {
+    return (
+      <p className="mt-3 text-xs text-muted">
+        Pieces with no limit use the store default of {pct}%.{" "}
+        <button type="button" onClick={() => { setV(String(pct)); setEdit(true); }} className="font-medium text-peacock underline underline-offset-4">Change default</button>
+      </p>
+    );
+  }
+  async function save() {
+    setBusy(true); setErr("");
+    try {
+      const r = await saveDefaultDiscount(Number(v));
+      if ("error" in r) setErr(r.error); else { onChange(r.pct); setEdit(false); }
+    } catch { setErr("Could not save. Try again."); }
+    setBusy(false);
+  }
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-muted">Store default</span>
+      <input value={v} onChange={(e) => setV(e.target.value.replace(/\D/g, "").slice(0, 2))} inputMode="numeric" aria-label="Store default discount percent" className="field !w-16 !py-1.5 text-center" />
+      <span className="text-muted">% (max {MAX_DISCOUNT_CAP})</span>
+      <button type="button" disabled={busy} onClick={save} className="btn btn-primary !min-h-9 !px-3 !py-1 text-xs">{busy ? "Saving…" : "Save"}</button>
+      <button type="button" disabled={busy} onClick={() => setEdit(false)} className="text-xs text-muted underline">Cancel</button>
+      {err && <p role="alert" className="w-full text-xs text-rose">{err}</p>}
     </div>
   );
 }

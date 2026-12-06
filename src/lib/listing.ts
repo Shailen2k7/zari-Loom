@@ -1,5 +1,6 @@
 // Shared listing rules for the dashboard (used by quick-add and by saving).
-import type { Media, Product } from "./types";
+import { bestFor } from "@/config/site";
+import type { Media, Product, SellDetails } from "./types";
 
 /** Fibre and craft claims allowed only on pieces the owner has marked as Silk Mark certified. */
 export const BANNED = /pure\s+silk|handloom|hand\s*woven|silk\s*mark/i;
@@ -29,4 +30,26 @@ export function fallbackDraft(m: Media) {
     description: "A Banarasi piece from this week's drop, photographed in full. Details to follow.",
     onModel: tall,
   };
+}
+
+const short = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+
+/**
+ * Tidy selling details from the AI or the editor: trim lengths, keep only known "best for" options,
+ * and drop any line with a fibre claim or a service we do not offer (the owner can still write
+ * silk wording on Silk Mark pieces through the description).
+ */
+export function cleanDetails(raw: Partial<Record<keyof SellDetails, unknown>>, silkMark = false): SellDetails {
+  const ok = (t: string) => t && (silkMark || !BANNED.test(t)) && !NOT_OFFERED.test(t) ? t : "";
+  const d: SellDetails = {
+    zari: ok(short(raw.zari, 60)),
+    motif: ok(short(raw.motif, 60)),
+    border: ok(short(raw.border, 80)),
+    pallu: ok(short(raw.pallu, 80)),
+    bestFor: (Array.isArray(raw.bestFor) ? raw.bestFor : []).map(String).filter((b) => bestFor.some((x) => x.slug === b)).slice(0, 4),
+    styling: ok(short(raw.styling, 240)),
+    suits: ok(short(raw.suits, 160)),
+  };
+  // Leave out empty fields so the stored JSON stays small.
+  return Object.fromEntries(Object.entries(d).filter(([, v]) => (Array.isArray(v) ? v.length : v))) as SellDetails;
 }

@@ -8,7 +8,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { seedProducts, weavers as seedWeavers } from "@/data/catalog";
-import type { AuditEntry, Contact, Media, Order, OrderItem, Product, Trial, Weaver } from "./types";
+import { DEFAULT_MAX_DISCOUNT_PCT } from "@/config/site";
+import { emptyRules } from "./bargain";
+import type { AuditEntry, Contact, Media, Order, OrderItem, Product, SalesRules, Trial, Weaver } from "./types";
 
 const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SB_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -36,6 +38,10 @@ interface FileDb {
   trials: Trial[];
   contacts: Contact[];
   audit: AuditEntry[];
+  /** Private bargaining rules per product code (admin only). */
+  sales?: Record<string, SalesRules>;
+  /** Assistant settings, e.g. default_max_discount_pct. */
+  rules?: Record<string, unknown>;
 }
 const FILE = path.join(process.cwd(), ".data", "store.json");
 function readDb(): FileDb {
@@ -78,6 +84,7 @@ function toProduct(r: any): Product {
     price: r.price, stock: r.stock, silkMark: r.silk_mark, weaverId: r.weaver_id,
     description: r.description, status: r.status, drop: r.drop_id ?? 0, featured: r.featured, media,
     onModel: r.on_model ?? false, createdAt: r.created_at, cover: r.cover ?? undefined,
+    details: r.details && Object.keys(r.details).length ? r.details : undefined,
   };
 }
 function toOrder(r: any): Order {
@@ -142,7 +149,7 @@ export async function getProduct(code: string): Promise<Product | null> {
 
 export type ProductPatch = Partial<Pick<Product,
   "name" | "price" | "stock" | "status" | "silkMark" | "description" | "weave" | "colour" | "featured"
-  | "category" | "colourHex" | "colourFamily" | "occasion" | "onModel">>;
+  | "category" | "colourHex" | "colourFamily" | "occasion" | "onModel" | "details">>;
 
 export async function updateProduct(code: string, patch: ProductPatch) {
   if (usingSupabase) {
@@ -161,6 +168,7 @@ export async function updateProduct(code: string, patch: ProductPatch) {
     if (patch.colourFamily !== undefined) m.colour_family = patch.colourFamily;
     if (patch.occasion !== undefined) m.occasion = patch.occasion;
     if (patch.onModel !== undefined) m.on_model = patch.onModel;
+    if (patch.details !== undefined) m.details = patch.details ?? {};
     m.updated_at = new Date().toISOString();
     check(await sb().from("products").update(m).eq("code", code));
     return;
@@ -214,7 +222,7 @@ export async function createProduct(p: Omit<Product, "code">): Promise<string> {
         code, name: p.name, category: p.category, weave: p.weave, colour: p.colour, colour_hex: p.colourHex,
         colour_family: p.colourFamily, occasion: p.occasion, price: p.price, stock: p.stock, silk_mark: p.silkMark,
         weaver_id: p.weaverId, description: p.description, status: p.status, drop_id: p.drop || null,
-        featured: p.featured, on_model: Boolean(p.onModel), cover: p.cover ?? null,
+        featured: p.featured, on_model: Boolean(p.onModel), cover: p.cover ?? null, details: p.details ?? {},
       }).select("id").single();
       if (res.error?.code === "23505") continue; // code just taken by a parallel upload: try the next one
       const row = check(res) as { id: string };
@@ -299,11 +307,71 @@ export async function deleteProduct(code: string) {
   const p = db.products.find((x) => x.code === code);
   if (!p) return;
   db.products = db.products.filter((x) => x.code !== code);
+  if (db.sales) delete db.sales[code];
   writeDb(db);
   for (const m of p.media) {
     if (!m.url.startsWith("/media/")) continue;
     for (const w of m.widths ?? []) fs.rmSync(path.join(UPLOAD_DIR, `${m.url.slice(7)}-${w}.webp`), { force: true });
   }
+}
+
+// ---------- private selling rules (admin and assistant only, never the storefront) ----------
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const toRules = (r: any): SalesRules => ({
+  floorPrice: r?.floor_price ?? null, maxDiscountPct: r?.max_discount_pct ?? null, salesNotes: r?.sales_notes ?? "",
+});
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+export async function getSalesRules(code: string): Promise<SalesRules> {
+  if (usingSupabase) {
+    const r = check(await sb().from("product_sales").select("*").eq("product_code", code).maybeSingle());
+    return r ? toRules(r) : emptyRules();
+  }
+  return readDb().sales?.[code] ?? emptyRules();
+}
+
+export async function listSalesRules(): Promise<Record<string, SalesRules>> {
+  if (usingSupabase) {
+    const rows = list(await sb().from("product_sales").select("*"));
+    return Object.fromEntries(rows.map((r) => [r.product_code, toRules(r)]));
+  }
+  return readDb().sales ?? {};
+}
+
+export async function setSalesRules(code: string, r: SalesRules) {
+  if (usingSupabase) {
+    check(await sb().from("product_sales").upsert({
+      product_code: code, floor_price: r.floorPrice, max_discount_pct: r.maxDiscountPct,
+      sales_notes: r.salesNotes, updated_at: new Date().toISOString(),
+    }, { onConflict: "product_code" }));
+    return;
+  }
+  const db = readDb();
+  db.sales = { ...(db.sales ?? {}), [code]: r };
+  writeDb(db);
+}
+
+/** Store-wide bargaining default, in percent. */
+export async function getDefaultDiscount(): Promise<number> {
+  let v: unknown;
+  if (usingSupabase) {
+    const r = check(await sb().from("ai_rules").select("value").eq("key", "default_max_discount_pct").maybeSingle()) as { value: unknown } | null;
+    v = r?.value;
+  } else {
+    v = readDb().rules?.default_max_discount_pct;
+  }
+  const n = Number(v);
+  return Number.isFinite(n) && v !== null && v !== undefined ? n : DEFAULT_MAX_DISCOUNT_PCT;
+}
+
+export async function setDefaultDiscount(pct: number) {
+  if (usingSupabase) {
+    check(await sb().from("ai_rules").upsert({ key: "default_max_discount_pct", value: pct, updated_at: new Date().toISOString() }, { onConflict: "key" }));
+    return;
+  }
+  const db = readDb();
+  db.rules = { ...(db.rules ?? {}), default_max_discount_pct: pct };
+  writeDb(db);
 }
 
 /** Take stock for an order. Returns false (and takes nothing) if any piece is short. */

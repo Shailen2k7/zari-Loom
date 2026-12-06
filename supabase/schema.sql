@@ -42,6 +42,7 @@ create table if not exists products (
   featured boolean not null default false,
   on_model boolean not null default false,
   cover jsonb,                       -- optional card image {url,width,height,widths}
+  details jsonb not null default '{}'::jsonb,  -- selling details: zari, motif, border, pallu, bestFor, styling, suits
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -196,6 +197,15 @@ create table if not exists ai_rules (
   updated_at timestamptz not null default now()
 );
 
+-- Private bargaining rules per piece. No public policy: only the server can read a floor price.
+create table if not exists product_sales (
+  product_code text primary key references products(code) on delete cascade on update cascade,
+  floor_price int check (floor_price is null or floor_price > 0),
+  max_discount_pct int check (max_discount_pct is null or (max_discount_pct between 0 and 50)),
+  sales_notes text not null default '',
+  updated_at timestamptz not null default now()
+);
+
 create table if not exists audit_log (
   id uuid primary key default gen_random_uuid(),
   actor text not null,
@@ -227,7 +237,7 @@ declare t text;
 begin
   foreach t in array array['weavers','drops','products','product_media','contacts','conversations','messages',
     'orders','order_items','payments','shipments','trials','broadcasts','broadcast_recipients','escalations',
-    'ai_rules','audit_log']
+    'ai_rules','audit_log','product_sales']
   loop
     execute format('alter table %I enable row level security', t);
   end loop;

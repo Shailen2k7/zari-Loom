@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { aiEnabled, draftFromPhoto } from "@/lib/ai";
 import { MAX_UPLOAD_BYTES, preparePhoto, savePhoto } from "@/lib/photos";
-import { BANNED, NOT_OFFERED, defaultPrice, fallbackDraft } from "@/lib/listing";
+import { BANNED, NOT_OFFERED, cleanDetails, defaultPrice, fallbackDraft } from "@/lib/listing";
 import { currentAdmin } from "@/lib/session";
 import * as store from "@/lib/store";
 import type { Product } from "@/lib/types";
@@ -83,6 +83,7 @@ async function handle(req: Request) {
     colourFamily: d.colourFamily, occasion: d.occasion.slice(0, 3), price: defaultPrice(all, d.category), stock: 1,
     silkMark: false, weaverId: null, description: description.slice(0, 1200), status: "draft", drop: 0,
     featured: false, media: [photo.media], onModel: d.onModel, createdAt: new Date().toISOString(),
+    details: ai ? cleanDetails(ai) : undefined,
   };
   const code = await store.createProduct(draft);
   const product: Product = { ...draft, code };

@@ -44,6 +44,32 @@ export interface Product {
   cover?: Media;
   /** set when the piece was added from the dashboard (not the seed catalogue) */
   createdAt?: string;
+  /** Selling details the WhatsApp assistant uses to pick and pitch pieces. Safe to show shoppers. */
+  details?: SellDetails;
+}
+
+/** What a good salesperson would know about a piece, beyond the listing basics. All optional. */
+export interface SellDetails {
+  zari?: string;        // e.g. "Gold zari", "Silver and copper zari"
+  motif?: string;       // e.g. "Butidar", "Jangla", "Shikargah"
+  border?: string;      // e.g. "Broad kalga border"
+  pallu?: string;       // e.g. "Heavy pallu with peacock motifs"
+  bestFor?: string[];   // slugs from config bestFor
+  styling?: string;     // draping and jewellery tips
+  suits?: string;       // who it flatters
+}
+
+/**
+ * Private selling rules for one piece. Never sent to shoppers or the storefront:
+ * stored in the admin-only product_sales table.
+ */
+export interface SalesRules {
+  /** Lowest price the assistant may agree to, in rupees. null = not set. */
+  floorPrice: number | null;
+  /** Largest discount the assistant may give, in percent. null = use the store default. */
+  maxDiscountPct: number | null;
+  /** The owner's own words for pitching this piece. */
+  salesNotes: string;
 }
 
 export interface BagLine {

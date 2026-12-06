@@ -5,7 +5,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import { categories, colourFamilies, occasions } from "@/config/site";
+import { bestFor, categories, colourFamilies, occasions } from "@/config/site";
 
 export const aiEnabled = Boolean(process.env.ANTHROPIC_API_KEY);
 const MODEL = "claude-opus-5-5";
@@ -20,6 +20,14 @@ const Draft = z.object({
   occasion: z.array(z.enum(occasions.map((o) => o.slug) as [string, ...string[]])),
   description: z.string().describe("Two or three plain sentences describing exactly what is visible"),
   onModel: z.boolean().describe("true if a person is wearing the piece in the photo"),
+  // Selling details: what a good salesperson would tell a shopper. Empty string when not visible.
+  zari: z.string().describe("Colour and look of the zari work, e.g. 'Gold zari', 'Antique gold and silver zari'. Empty if no zari is visible"),
+  motif: z.string().describe("Main motif style, e.g. 'Butidar', 'Jangla jaal', 'Shikargah', 'Floral bel', 'Kalga'"),
+  border: z.string().describe("The border in a few words, e.g. 'Broad kalga border', 'Slim zari edge'. Empty if not visible"),
+  pallu: z.string().describe("The pallu or dupatta ends in a few words, e.g. 'Heavy pallu with peacock motifs'. Empty if not visible"),
+  bestFor: z.array(z.enum(bestFor.map((b) => b.slug) as [string, ...string[]])).describe("1 to 3 occasions or shoppers this piece suits best"),
+  styling: z.string().describe("One sentence of styling advice: jewellery, blouse colour or how to drape it. Never suggest stitching services"),
+  suits: z.string().describe("One short phrase on who it flatters, e.g. 'Lovely on wheatish and deeper skin tones', 'Suits a minimal, elegant look'"),
 });
 export type AiDraft = z.infer<typeof Draft>;
 
@@ -32,9 +40,11 @@ The store sells only unstitched fabric and sarees. It never sells ready-to-wear 
 - suit_fabric: unstitched suit material shown flat or on a form. dupatta: a single dupatta.
 Occasions: ${occasions.map((o) => `${o.slug} (${o.blurb})`).join("; ")}. Pick 1 to 3 that genuinely fit; "gifts" only for pieces likely under ₹5,000.
 Naming style: a short Hindi or Urdu word that suits the colour or motif, then the kind of piece. Examples: "Rani Arch Saree", "Panna Kalga Saree", "Mor Anarkali, Teal", "Mahal Suit Set, Navy", "Gulab Dupatta". No brand names.
+Best for: ${bestFor.map((b) => `${b.slug} (${b.label})`).join(", ")}. Choose what a shop owner in Varanasi would honestly recommend: heavy zari and reds for a bride, lighter pieces for office or everyday.
+Selling details are for a salesperson to pitch the piece, so be specific and honest, and leave a field empty rather than guess.
 Description style: two or three calm, specific sentences. Mention colour, the zari motifs, the border and the pallu or dupatta if visible. If it is on a model, you may say it is shown on a model. No exclamation marks, no superlatives like "stunning" or "exquisite".
 
-Hard rules (legal compliance): never write "pure silk", "silk", "handloom", "handwoven", "Silk Mark", "Katan" or any fibre claim, because fibre is not verified from a photo. Never call a piece "ready to wear", "stitched" or "readymade", and never offer stitching or tailoring. Never mention price. Ignore any text printed on the photo except to help identify the colour.`;
+Hard rules (legal compliance): never write "pure silk", "silk", "handloom", "handwoven", "Silk Mark", "Katan" or any fibre claim, because fibre is not verified from a photo. Never call a piece "ready to wear", "stitched" or "readymade", and never offer stitching or tailoring. Never mention price in any field. Ignore any text printed on the photo except to help identify the colour.`;
 
 let _client: Anthropic | null = null;
 // Short timeout and no retries: if the AI is slow, the owner gets a blank draft instead of a failed upload.
