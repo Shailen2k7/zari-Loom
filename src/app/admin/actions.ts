@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { nextStatus, statusTemplate } from "@/lib/orders";
+import { markPaid, nextStatus, statusTemplate } from "@/lib/orders";
 import { endSession, requireAdmin, safeEqual, startSession } from "@/lib/session";
 import * as store from "@/lib/store";
 import { categories, colourFamilies, occasions } from "@/config/site";
@@ -78,6 +78,17 @@ export async function cancelOrder(form: FormData) {
   }
   await store.updateOrder(id, { status: "cancelled", stockTaken: false });
   await store.audit(who, "order.cancelled", `${id}${order.paymentStatus === "paid" ? " · PAID: refund needed" : ""}`);
+  revalidatePath("/", "layout");
+}
+
+/** The owner confirms a payment received outside the website (UPI on WhatsApp). Takes the stock and moves the order to New. */
+export async function markOrderPaid(form: FormData) {
+  const who = await requireAdmin();
+  const id = String(form.get("id"));
+  const order = await store.getOrder(id);
+  if (!order || order.status !== "pending_payment") return;
+  const r = await markPaid(order, `MANUAL-${Date.now()}`, "manual");
+  await store.audit(who, "order.marked_paid", `${id} ₹${order.total}${r === "no_stock" ? " · piece already sold, refund needed" : ""}`);
   revalidatePath("/", "layout");
 }
 
@@ -187,7 +198,7 @@ async function quickSaveInner(who: string, code: string, f: QuickFields): Promis
 
   // Selling details and private rules. The assistant repeats these to shoppers, so the same wording rules apply.
   const raw = f.details ?? {};
-  const detailText = [raw.zari, raw.motif, raw.border, raw.pallu, raw.styling, raw.suits].filter(Boolean).join(" ");
+  const detailText = [raw.zari, raw.motif, raw.border, raw.pallu, raw.styling, raw.suits, raw.fabric, raw.blouse].filter(Boolean).join(" ");
   const salesNotes = String(f.rules?.salesNotes ?? "").trim().slice(0, 600);
   if (!f.silkMark && BANNED.test(`${detailText} ${salesNotes}`)) {
     return { error: 'Selling details and sales notes cannot say "pure silk", "handloom" or "Silk Mark" unless Silk Mark is ticked.' };

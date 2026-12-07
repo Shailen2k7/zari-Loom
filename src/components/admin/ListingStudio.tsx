@@ -382,6 +382,16 @@ export function ListingStudio({ product, onSaved, onDeleted, reveal = false }: {
               </label>
             ))}
           </div>
+          <div className="mt-3 grid gap-3 @md:grid-cols-2">
+            <label className="block">
+              <span className="field-label">Fabric <span className="font-normal">(your words, shoppers ask this most)</span></span>
+              <input value={f.details.fabric ?? ""} onChange={(e) => setDetail("fabric", e.target.value)} className="field" placeholder="e.g. Art silk, Silk blend, Cotton silk" maxLength={60} />
+            </label>
+            <label className="block">
+              <span className="field-label">Blouse piece</span>
+              <input value={f.details.blouse ?? ""} onChange={(e) => setDetail("blouse", e.target.value)} className="field" placeholder="e.g. Unstitched blouse piece included" maxLength={80} />
+            </label>
+          </div>
           <span className="field-label mt-4">Best for</span>
           <div className="flex flex-wrap gap-2">
             {bestFor.map((b) => {

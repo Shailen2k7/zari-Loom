@@ -3,6 +3,7 @@ import Link from "next/link";
 import { SideNav, TabBar } from "@/components/admin/AdminNav";
 import { site } from "@/config/site";
 import { requireAdmin } from "@/lib/session";
+import { inboxWaiting } from "@/lib/chat-store";
 import { listOrders, usingSupabase } from "@/lib/store";
 import { logout } from "../actions";
 
@@ -11,9 +12,11 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const who = await requireAdmin();
-  const orders = await listOrders();
+  // The inbox count is best effort: before the chat tables exist it is simply zero.
+  const [orders, waiting] = await Promise.all([listOrders(), inboxWaiting().catch(() => 0)]);
   const badges = {
     "/admin/orders": orders.filter((o) => o.status === "new").length,
+    "/admin/inbox": waiting,
   };
   const [a, b] = site.brand.split("&").map((s) => s.trim());
   return (

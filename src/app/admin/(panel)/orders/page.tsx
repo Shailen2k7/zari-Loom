@@ -3,7 +3,7 @@ import Link from "next/link";
 import { inr } from "@/lib/format";
 import { nextStatus } from "@/lib/orders";
 import { listOrders } from "@/lib/store";
-import { advanceOrder, cancelOrder } from "../../actions";
+import { advanceOrder, cancelOrder, markOrderPaid } from "../../actions";
 
 const tabs = [["", "All"], ["new", "New"], ["packed", "Packed"], ["shipped", "Shipped"], ["delivered", "Delivered"], ["pending_payment", "Unpaid"], ["cancelled", "Cancelled"]];
 const label: Record<string, string> = { pending_payment: "Unpaid", new: "New", packed: "Packed", shipped: "Shipped", delivered: "Delivered", cancelled: "Cancelled" };
@@ -36,6 +36,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                   <p className="flex flex-wrap items-center gap-2.5">
                     <span className="text-lg font-semibold">{o.id}</span>
                     <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${tone[o.status]}`}>{label[o.status]}</span>
+                    {o.offerCode === "WHATSAPP" && <span className="rounded-full bg-wa/10 px-2.5 py-1 text-xs font-semibold text-wa">WhatsApp deal · {inr(o.discount)} off</span>}
                     <span className="text-sm text-muted">{o.paymentStatus === "paid" ? "Paid" : o.paymentStatus === "cod_due" ? "Collect on delivery" : "Not paid"} · {o.paymentMethod.toUpperCase()}{o.paymentRef.startsWith("TEST") ? " · test" : ""}</span>
                   </p>
                   <p className="mt-1 text-sm text-muted">{new Date(o.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} · {o.slot}</p>
@@ -62,6 +63,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               {(next || ["new", "packed", "pending_payment"].includes(o.status)) && (
                 <div className="mt-4 flex flex-wrap gap-3 border-t border-line pt-4">
                   {next && <form action={advanceOrder}><input type="hidden" name="id" value={o.id} /><button className="btn btn-primary">{verb[next]}</button></form>}
+                  {o.status === "pending_payment" && <form action={markOrderPaid}><input type="hidden" name="id" value={o.id} /><button className="btn btn-primary">Payment received</button></form>}
                   {["new", "packed", "pending_payment"].includes(o.status) && (
                     <form action={cancelOrder}><input type="hidden" name="id" value={o.id} /><button className="btn btn-ghost">Cancel order</button></form>
                   )}

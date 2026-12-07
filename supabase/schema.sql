@@ -214,6 +214,27 @@ create table if not exists audit_log (
   created_at timestamptz not null default now()
 );
 
+-- WhatsApp assistant: extra columns for the inbox (see migrations/2026-12-08-whatsapp-chat.sql).
+-- One conversation per WhatsApp number.
+alter table conversations alter column contact_id drop not null;
+alter table conversations add column if not exists phone text;
+alter table conversations add column if not exists name text not null default '';
+alter table conversations add column if not exists needs_owner text not null default '';
+alter table conversations add column if not exists unread int not null default 0;
+alter table conversations add column if not exists language text not null default '';
+alter table conversations add column if not exists last_preview text not null default '';
+alter table conversations add column if not exists last_inbound_at timestamptz;
+alter table conversations add column if not exists state jsonb not null default '{}'::jsonb;
+-- Short lock so two quick messages never get two overlapping replies.
+alter table conversations add column if not exists reply_lock_until timestamptz;
+create unique index if not exists conversations_phone_key on conversations(phone);
+create index if not exists conversations_last_idx on conversations(last_message_at desc);
+
+alter table messages add column if not exists sender text not null default 'customer';
+alter table messages add column if not exists meta jsonb not null default '{}'::jsonb;
+create index if not exists messages_conversation_idx on messages(conversation_id, created_at);
+
+
 -- Take (or give back, with a negative qty) stock in one atomic step.
 create or replace function take_stock(p_code text, p_qty int) returns boolean
 language plpgsql security definer set search_path = public as $$
@@ -263,3 +284,19 @@ create policy "public reads drops" on drops for select to anon, authenticated us
 -- Writes happen only on the server with the service role key; the public can only read.
 insert into storage.buckets (id, name, public) values ('products', 'products', true)
 on conflict (id) do nothing;
+
+-- Take the reply lock for a conversation. Returns true when this caller got it.
+create or replace function take_reply_lock(p_id uuid, p_seconds int) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  update conversations set reply_lock_until = now() + make_interval(secs => p_seconds)
+   where id = p_id and (reply_lock_until is null or reply_lock_until < now());
+  get diagnostics n = row_count;
+  return n > 0;
+end $$;
+revoke all on function take_reply_lock(uuid, int) from public, anon, authenticated;
+
+-- Assistant starts in test mode: it stores every message but replies only to your test numbers.
+insert into ai_rules (key, value) values ('bot_mode', '"test"'::jsonb) on conflict (key) do nothing;
+insert into ai_rules (key, value) values ('bot_test_numbers', '[]'::jsonb) on conflict (key) do nothing;

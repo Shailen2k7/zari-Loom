@@ -57,6 +57,8 @@ export interface SellDetails {
   bestFor?: string[];   // slugs from config bestFor
   styling?: string;     // draping and jewellery tips
   suits?: string;       // who it flatters
+  fabric?: string;      // the owner's own honest wording, e.g. "Art silk", "Silk blend". Never filled by AI.
+  blouse?: string;      // e.g. "Unstitched blouse piece included", "No blouse piece"
 }
 
 /**
@@ -149,3 +151,58 @@ export interface AuditEntry {
   action: string;
   detail: string;
 }
+
+// ---------- WhatsApp conversations ----------
+/** ai: the assistant replies · human: the owner has taken over · closed: archived */
+export type ChatStatus = "ai" | "human" | "closed";
+export type ChatSender = "customer" | "ai" | "owner" | "system";
+/** text: plain message · image: a photo · card: a product card with buttons · note: an internal line only the owner sees */
+export type ChatKind = "text" | "image" | "card" | "note";
+
+/** What the assistant remembers about a chat between turns. Never shown to the customer. */
+export interface ChatState {
+  /** Best price the assistant has been allowed to offer, per product code. */
+  offers?: Record<string, { price: number; step: number; at: string }>;
+  /** Pieces already shown as cards, newest last. */
+  shown?: string[];
+  /** Order created from this chat, if any. */
+  orderId?: string;
+  /** What the assistant has already flagged to the owner, so it tells them once per matter. */
+  flagNotes?: { reason: string; note: string }[];
+}
+
+export interface Conversation {
+  id: string;
+  /** WhatsApp id: digits with country code, e.g. 919876543210. "sim:…" for the dashboard test chat. */
+  phone: string;
+  name: string;
+  status: ChatStatus;
+  /** Why the owner is needed ("payment", "complaint", …). Empty when nothing is waiting. */
+  needsOwner: string;
+  unread: number;
+  language: string;
+  lastPreview: string;
+  lastMessageAt: string;
+  /** Last message from the customer: WhatsApp lets us reply freely for 24 hours after it. */
+  lastInboundAt: string | null;
+  state: ChatState;
+  createdAt: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversationId: string;
+  direction: "in" | "out";
+  sender: ChatSender;
+  kind: ChatKind;
+  body: string;
+  /** Extras: product code and image for cards, media id for customer photos, button labels, English translation. */
+  meta: Record<string, unknown>;
+  waMessageId: string;
+  /** sent · delivered · read · failed (outgoing only) */
+  status: string;
+  createdAt: string;
+}
+
+/** off: store messages only · test: reply only to the test numbers · on: reply to everyone */
+export type BotMode = "off" | "test" | "on";

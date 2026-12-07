@@ -7,11 +7,13 @@ const I = {
   orders: <><path d="M5 8h14l-1 12H6z" /><path d="M9 8V6.5a3 3 0 0 1 6 0V8" /></>,
   pieces: <><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></>,
   trials: <><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M9 3v4M15 3v4" /></>,
+  inbox: <path d="M20 12a8 8 0 0 1-11.8 7L4 20l1.1-4A8 8 0 1 1 20 12z" />,
   people: <><circle cx="9" cy="9" r="3.2" /><path d="M3.5 19c.8-3.2 3-4.6 5.5-4.6s4.7 1.4 5.5 4.6" /><path d="M15.5 6.2a3 3 0 0 1 0 5.6M17 14.6c1.8.5 3 1.9 3.5 4.4" /></>,
 };
 export const adminNav = [
   { href: "/admin", label: "Today", icon: I.home },
   { href: "/admin/products", label: "Pieces", icon: I.pieces },
+  { href: "/admin/inbox", label: "Inbox", icon: I.inbox },
   { href: "/admin/orders", label: "Orders", icon: I.orders },
   { href: "/admin/customers", label: "Customers", icon: I.people },
 ];
@@ -42,6 +44,7 @@ export function SideNav({ badges }: { badges: Record<string, number> }) {
 /** Phone: an app-style tab bar at the bottom, with the add button in the middle. */
 export function TabBar({ badges }: { badges: Record<string, number> }) {
   const path = usePathname();
+  // Five places on a phone: Customers lives in the side menu on a computer and on the Today page on a phone.
   const items = [adminNav[0], adminNav[1], null, adminNav[2], adminNav[3]];
   return (
     <nav aria-label="Dashboard" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">

@@ -10,7 +10,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { seedProducts, weavers as seedWeavers } from "@/data/catalog";
 import { DEFAULT_MAX_DISCOUNT_PCT } from "@/config/site";
 import { emptyRules } from "./bargain";
-import type { AuditEntry, Contact, Media, Order, OrderItem, Product, SalesRules, Trial, Weaver } from "./types";
+import type { AuditEntry, ChatMessage, Contact, Conversation, Media, Order, OrderItem, Product, SalesRules, Trial, Weaver } from "./types";
 
 const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SB_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -21,7 +21,7 @@ export class NoRealtime {
   constructor() { throw new Error("Supabase Realtime is not used by this store."); }
 }
 
-function sb() {
+export function sb() {
   // The store never uses Supabase Realtime. Node 20 has no built-in WebSocket, so hand the client a stand-in
   // instead of letting it crash on start-up (Node 22+ would not need this).
   if (!_sb) _sb = createClient(SB_URL!, SB_KEY!, {
@@ -32,7 +32,7 @@ function sb() {
 }
 
 // ---------- local file driver ----------
-interface FileDb {
+export interface FileDb {
   products: Product[];
   orders: Order[];
   trials: Trial[];
@@ -42,9 +42,12 @@ interface FileDb {
   sales?: Record<string, SalesRules>;
   /** Assistant settings, e.g. default_max_discount_pct. */
   rules?: Record<string, unknown>;
+  /** WhatsApp conversations and their messages (see chat-store.ts). */
+  chats?: Conversation[];
+  chatMessages?: ChatMessage[];
 }
 const FILE = path.join(process.cwd(), ".data", "store.json");
-function readDb(): FileDb {
+export function readDb(): FileDb {
   try {
     const db = JSON.parse(fs.readFileSync(FILE, "utf8")) as FileDb;
     // Bring in catalogue pieces added to the seed after this file was created,
@@ -65,7 +68,7 @@ function readDb(): FileDb {
     return db;
   }
 }
-function writeDb(db: FileDb) {
+export function writeDb(db: FileDb) {
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
   const tmp = FILE + ".tmp";
   fs.writeFileSync(tmp, JSON.stringify(db, null, 1));
@@ -117,11 +120,11 @@ function toContact(r: any): Contact {
   return { phone: r.phone, name: r.name ?? "", society: r.society ?? "", optInAt: r.opt_in_at,
     optInSource: r.opt_in_source ?? "", consentText: r.consent_text ?? "", unsubscribedAt: r.unsubscribed_at };
 }
-function check<T>(res: { data: T; error: { message: string } | null }): T {
+export function check<T>(res: { data: T; error: { message: string } | null }): T {
   if (res.error) throw new Error("Database error: " + res.error.message);
   return res.data;
 }
-function list(res: { data: any[] | null; error: { message: string } | null }): any[] {
+export function list(res: { data: any[] | null; error: { message: string } | null }): any[] {
   if (res.error) throw new Error("Database error: " + res.error.message);
   return res.data ?? [];
 }
@@ -349,6 +352,45 @@ export async function setSalesRules(code: string, r: SalesRules) {
   const db = readDb();
   db.sales = { ...(db.sales ?? {}), [code]: r };
   writeDb(db);
+}
+
+/** One assistant setting (ai_rules table, or the local file). */
+export async function getRule<T>(key: string, fallback: T): Promise<T> {
+  let v: unknown;
+  if (usingSupabase) {
+    const r = check(await sb().from("ai_rules").select("value").eq("key", key).maybeSingle()) as { value: unknown } | null;
+    v = r?.value;
+  } else {
+    v = readDb().rules?.[key];
+  }
+  return v === undefined || v === null ? fallback : (v as T);
+}
+export async function setRule(key: string, value: unknown) {
+  if (usingSupabase) {
+    check(await sb().from("ai_rules").upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: "key" }));
+    return;
+  }
+  const db = readDb();
+  db.rules = { ...(db.rules ?? {}), [key]: value };
+  writeDb(db);
+}
+
+/** A STOP on WhatsApp: no more marketing to this number. Never undone by code. */
+export async function unsubscribeContact(phone: string) {
+  const now = new Date().toISOString();
+  if (usingSupabase) {
+    check(await sb().from("contacts").upsert({ phone, unsubscribed_at: now }, { onConflict: "phone" }));
+  } else {
+    const db = readDb();
+    let x = db.contacts.find((k) => k.phone === phone);
+    if (!x) {
+      x = { phone, name: "", society: "", optInAt: null, optInSource: "", consentText: "", unsubscribedAt: null };
+      db.contacts.unshift(x);
+    }
+    x.unsubscribedAt = now;
+    writeDb(db);
+  }
+  await audit("customer", "consent.unsubscribed", `${phone} via WhatsApp STOP`);
 }
 
 /** Store-wide bargaining default, in percent. */

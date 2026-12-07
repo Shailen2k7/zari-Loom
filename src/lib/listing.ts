@@ -49,6 +49,8 @@ export function cleanDetails(raw: Partial<Record<keyof SellDetails, unknown>>, s
     bestFor: (Array.isArray(raw.bestFor) ? raw.bestFor : []).map(String).filter((b) => bestFor.some((x) => x.slug === b)).slice(0, 4),
     styling: ok(short(raw.styling, 240)),
     suits: ok(short(raw.suits, 160)),
+    fabric: ok(short(raw.fabric, 60)),
+    blouse: ok(short(raw.blouse, 80)),
   };
   // Leave out empty fields so the stored JSON stays small.
   return Object.fromEntries(Object.entries(d).filter(([, v]) => (Array.isArray(v) ? v.length : v))) as SellDetails;

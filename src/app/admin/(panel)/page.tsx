@@ -3,6 +3,7 @@ import { QuickAdd } from "@/components/admin/QuickAdd";
 import { InstallApp } from "@/components/admin/StudioApp";
 import { aiEnabled } from "@/lib/ai";
 import { inr } from "@/lib/format";
+import { inboxWaiting } from "@/lib/chat-store";
 import { razorpayConfigured } from "@/lib/razorpay";
 import { listAudit, listContacts, listOrders, listProducts } from "@/lib/store";
 
@@ -30,6 +31,8 @@ export default async function Overview() {
   const optIns = contacts.filter((c) => c.optInAt && !c.unsubscribedAt);
   const bySource = optIns.reduce<Record<string, number>>((m, c) => ((m[c.optInSource] = (m[c.optInSource] || 0) + 1), m), {});
   const toPack = orders.filter((o) => o.status === "new").length;
+  const unpaid = orders.filter((o) => o.status === "pending_payment").length;
+  const waiting = await inboxWaiting().catch(() => 0);
 
   return (
     <div>
@@ -50,8 +53,11 @@ export default async function Overview() {
         <section className={box}>
           <h2 className="display text-[1.3rem]">Needs you</h2>
           <ul className="mt-3 divide-y divide-line text-sm">
+            <li className="flex min-h-12 items-center justify-between gap-3"><span>{waiting} WhatsApp {waiting === 1 ? "chat" : "chats"} waiting for you</span><Link href="/admin/inbox" className="font-semibold text-peacock underline underline-offset-4">Open inbox</Link></li>
+            <li className="flex min-h-12 items-center justify-between gap-3"><span>{unpaid} {unpaid === 1 ? "order" : "orders"} awaiting payment</span><Link href="/admin/orders?status=pending_payment" className="font-semibold text-peacock underline underline-offset-4">Open unpaid</Link></li>
             <li className="flex min-h-12 items-center justify-between gap-3"><span>{toPack} new {toPack === 1 ? "order" : "orders"} to pack</span><Link href="/admin/orders?status=new" className="font-semibold text-peacock underline underline-offset-4">Open orders</Link></li>
             <li className="flex min-h-12 items-center justify-between gap-3"><span>{plural(products.filter((p) => p.status === "draft").length, "draft")} awaiting approval</span><Link href="/admin/products?status=draft" className="font-semibold text-peacock underline underline-offset-4">Open drafts</Link></li>
+            <li className="flex min-h-12 items-center justify-between gap-3"><span>{contacts.length} {contacts.length === 1 ? "customer" : "customers"} on your list</span><Link href="/admin/customers" className="font-semibold text-peacock underline underline-offset-4">Open customers</Link></li>
           </ul>
         </section>
 

@@ -1,3 +1,4 @@
+import { FillDetails } from "@/components/admin/FillDetails";
 import { ProductBoard } from "@/components/admin/ProductBoard";
 import { QuickAdd } from "@/components/admin/QuickAdd";
 import { aiEnabled } from "@/lib/ai";
@@ -17,6 +18,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         </div>
       </header>
       <QuickAdd aiOn={aiEnabled} />
+      {aiEnabled && <FillDetails codes={all.filter((p) => p.status !== "draft" && p.media.length > 0 && !p.details?.bestFor?.length).map((p) => p.code)} />}
       <ProductBoard products={all} startStatus={status} />
     </div>
   );

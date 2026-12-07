@@ -1,0 +1,51 @@
+ZARI & LOOM · WHATSAPP ASSISTANT
+================================
+
+Do these in order. Steps 1 to 3 take about ten minutes.
+
+1. SUPABASE (first, or the new pages will not open)
+   Supabase > SQL Editor > New query > paste everything from
+   RUN-THIS-IN-SUPABASE-FIRST.sql > Run.
+   Safe to run twice. It adds the chat columns, a private lock function,
+   and starts the assistant in "test numbers only" mode.
+
+2. NETLIFY (one new value)
+   Site configuration > Environment variables > Add a variable
+     Key:   WHATSAPP_VERIFY_TOKEN
+     Value: any long phrase you make up (letters and numbers, no spaces).
+            Keep it; Meta asks for the same phrase in step 4.
+   You should already have: WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID,
+   WHATSAPP_WABA_ID, WHATSAPP_APP_SECRET, ANTHROPIC_API_KEY.
+
+3. GITHUB
+   Upload the "src", "supabase" and "scripts" folders from this folder
+   (Add file > Upload files, drag the three folders in, Commit).
+   Netlify rebuilds by itself in a minute or two.
+
+4. META (connect WhatsApp to the website)  -  we do this together
+   Meta developer dashboard > Zari and Loom app > WhatsApp > Configuration
+     Callback URL:  https://zariloom.netlify.app/api/whatsapp
+     Verify token:  the phrase from step 2
+   Then tick the "messages" webhook field.
+
+5. TRY IT
+   Dashboard > Inbox > "Try the assistant": chat with it as a customer.
+   Nothing in the test chat is sent to WhatsApp.
+   Then: Inbox > "Assistant: test numbers only" > add your own WhatsApp
+   number > Save, and message the store number from your phone.
+
+6. GO LIVE (when you are happy)
+   Inbox > assistant setting > "Live for everyone" > Save.
+
+GOOD TO KNOW
+- The assistant never goes below a piece's lowest price, never says
+  pure silk or handloom without Silk Mark, never offers COD, stitching,
+  trials or same-day delivery.
+- After an order it tells the customer your team will send payment
+  details. You see "Needs you" in the Inbox, send your UPI details,
+  then press "Payment received" on the order (Orders > Unpaid).
+- Customers ask about FABRIC and BLOUSE PIECE more than anything else.
+  Fill those two boxes on each piece (Pieces > open a piece > Selling
+  details) and the assistant can answer on its own.
+- Pieces > "Fill in with AI" adds zari, motif, border and "best for"
+  to your older pieces in one go.
