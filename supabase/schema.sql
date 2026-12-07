@@ -300,3 +300,13 @@ revoke all on function take_reply_lock(uuid, int) from public, anon, authenticat
 -- Assistant starts in test mode: it stores every message but replies only to your test numbers.
 insert into ai_rules (key, value) values ('bot_mode', '"test"'::jsonb) on conflict (key) do nothing;
 insert into ai_rules (key, value) values ('bot_test_numbers', '[]'::jsonb) on conflict (key) do nothing;
+create table if not exists push_subscriptions (
+  endpoint text primary key,
+  p256dh text not null,
+  auth text not null,
+  level text not null default 'important' check (level in ('all', 'important')),
+  device text not null default '',
+  created_at timestamptz not null default now()
+);
+-- Private: only the server (service role) can read or write it.
+alter table push_subscriptions enable row level security;

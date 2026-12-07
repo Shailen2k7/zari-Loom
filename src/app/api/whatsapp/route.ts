@@ -3,6 +3,7 @@
 import { after } from "next/server";
 import { respond } from "@/lib/agent";
 import * as chat from "@/lib/chat-store";
+import { notifyOwner } from "@/lib/push";
 import { audit, unsubscribeContact } from "@/lib/store";
 import { parseWebhook, verifyHandshake, verifySignature, whatsapp, type Inbound } from "@/lib/wa";
 
@@ -42,7 +43,14 @@ async function save(m: Inbound): Promise<{ id: string; reply: boolean } | null> 
     return { id: convo.id, reply: false };
   }
   const settings = await chat.getBotSettings();
-  return { id: convo.id, reply: chat.botMayReply(settings, convo.phone, convo.status) };
+  const reply = chat.botMayReply(settings, convo.phone, convo.status);
+  // The owner's phone buzzes at once when nobody else will answer; when the assistant is answering, only if they asked for every message.
+  await notifyOwner({
+    kind: reply ? "chat" : "direct", tag: convo.id, url: `/assistant?c=${convo.id}`,
+    title: convo.name || m.name || `+${m.phone}`,
+    body: (row.kind === "image" ? `📷 ${row.body || "Photo"}` : row.body).slice(0, 160),
+  });
+  return { id: convo.id, reply };
 }
 
 export async function POST(req: Request) {
@@ -71,7 +79,7 @@ export async function POST(req: Request) {
   for (const id of toAnswer) {
     after(async () => {
       try {
-        await respond(id, whatsapp, { waitMs: 2500 });
+        await respond(id, whatsapp, { waitMs: 1200 });
       } catch (e) {
         console.error("Assistant reply failed:", e);
         await audit("assistant", "chat.error", id).catch(() => {});

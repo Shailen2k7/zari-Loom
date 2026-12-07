@@ -1,11 +1,34 @@
-// Inbox data for the dashboard. The inbox page asks for this every few seconds so new messages appear on their own.
+// Data for the assistant window. It asks for this every second or two so new messages appear on their own.
 import { agentEnabled } from "@/lib/agent";
 import * as chat from "@/lib/chat-store";
+import { cardMedia, mediaSrc } from "@/lib/format";
 import { currentAdmin } from "@/lib/session";
+import { getOrder, getProduct } from "@/lib/store";
+import type { Conversation } from "@/lib/types";
 import { waMissing } from "@/lib/wa";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/** What the owner sees beside a chat: the pieces shown, the price offered on each, and the order if one was placed. */
+async function sideInfo(c: Conversation | undefined) {
+  if (!c) return null;
+  const offers = c.state.offers ?? {};
+  const codes = [...new Set([...(c.state.shown ?? []), ...Object.keys(offers)])].slice(-8).reverse();
+  const [products, order] = await Promise.all([
+    Promise.all(codes.map((code) => getProduct(code).catch(() => null))),
+    c.state.orderId ? getOrder(c.state.orderId).catch(() => null) : Promise.resolve(null),
+  ]);
+  return {
+    pieces: products.flatMap((p) => {
+      if (!p) return [];
+      const m = cardMedia(p);
+      return [{ code: p.code, name: p.name, price: p.price, stock: p.stock, image: m ? mediaSrc(m, 320) : "", offer: offers[p.code]?.price ?? 0 }];
+    }),
+    order: order ? { id: order.id, total: order.total, paid: order.paymentStatus === "paid", items: order.items.length } : null,
+    flags: (c.state.flagNotes ?? []).map((f) => f.note).slice(-4),
+  };
+}
 
 export async function GET(req: Request) {
   if (!(await currentAdmin())) return Response.json({ error: "Please sign in again." }, { status: 401 });
@@ -14,12 +37,13 @@ export async function GET(req: Request) {
     const [conversations, settings, messages] = await Promise.all([
       chat.listConversations(200), chat.getBotSettings(), open ? chat.listMessages(open, 300) : Promise.resolve([]),
     ]);
+    const side = open ? await sideInfo(conversations.find((c) => c.id === open)) : null;
     return Response.json({
-      conversations, settings, messages, open,
+      conversations, settings, messages, open, side,
       setup: { missing: waMissing(), ai: agentEnabled },
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     console.error("Inbox load failed:", e);
-    return Response.json({ error: "Could not load the inbox. If this is new, run the WhatsApp SQL file in Supabase first." }, { status: 500 });
+    return Response.json({ error: "Could not load the chats. If this is new, run the WhatsApp SQL file in Supabase first." }, { status: 500 });
   }
 }

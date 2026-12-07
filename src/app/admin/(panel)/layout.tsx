@@ -16,7 +16,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const [orders, waiting] = await Promise.all([listOrders(), inboxWaiting().catch(() => 0)]);
   const badges = {
     "/admin/orders": orders.filter((o) => o.status === "new").length,
-    "/admin/inbox": waiting,
+    "/assistant": waiting,
   };
   const [a, b] = site.brand.split("&").map((s) => s.trim());
   return (

@@ -41,7 +41,8 @@ export async function login(_: { error: string } | null, form: FormData): Promis
   attempts.delete(ip);
   await startSession(who);
   await store.audit(who, "admin.login", "");
-  redirect("/admin");
+  // Signing in from the sales assistant app goes straight back to it.
+  redirect(form.get("next") === "/assistant" ? "/assistant" : "/admin");
 }
 
 export async function logout() {

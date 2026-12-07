@@ -1,0 +1,227 @@
+"use client";
+// Notifications for the sales assistant app: push to the phone (even when the app is closed),
+// a soft chime while it is open, and "add to home screen" so it lives beside WhatsApp.
+import { useCallback, useEffect, useRef, useState } from "react";
+
+export type AlertLevel = "all" | "important";
+type PromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+type Status = "unsupported" | "needs-install" | "blocked" | "off" | "on";
+
+const b64ToBytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const store = {
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+};
+const deviceName = () => {
+  const ua = navigator.userAgent;
+  return /iphone|ipad/i.test(ua) ? "iPhone" : /android/i.test(ua) ? "Android phone" : /mac/i.test(ua) ? "Mac" : /windows/i.test(ua) ? "Windows computer" : "Browser";
+};
+
+export function useAlerts(pushKey: string) {
+  const [status, setStatus] = useState<Status>("off");
+  const [level, setLevel] = useState<AlertLevel>("important");
+  const [sound, setSoundState] = useState(true);
+  const [ios, setIos] = useState(false);
+  const [installed, setInstalled] = useState(true);
+  const [prompt, setPrompt] = useState<PromptEvent | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const audio = useRef<AudioContext | null>(null);
+  const soundRef = useRef(true);
+
+  const refresh = useCallback(async () => {
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const standalone = window.matchMedia("(display-mode: standalone)").matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+    setIos(isIos); setInstalled(standalone);
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+      // On iPhone, notifications exist only once the app is on the home screen.
+      return setStatus(isIos && !standalone ? "needs-install" : "unsupported");
+    }
+    if (Notification.permission === "denied") return setStatus("blocked");
+    const reg = await navigator.serviceWorker.getRegistration("/assistant");
+    const sub = await reg?.pushManager.getSubscription();
+    setStatus(sub && Notification.permission === "granted" ? "on" : "off");
+  }, []);
+
+  useEffect(() => {
+    setSoundState(store.get("zl-assistant-sound") !== "0");
+    soundRef.current = store.get("zl-assistant-sound") !== "0";
+    setLevel(store.get("zl-assistant-level") === "all" ? "all" : "important");
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/assistant-sw.js", { scope: "/assistant" }).then(refresh).catch(refresh);
+    else refresh();
+    const onPrompt = (e: Event) => { e.preventDefault(); setPrompt(e as PromptEvent); };
+    const onInstalled = () => { setPrompt(null); setInstalled(true); };
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => { window.removeEventListener("beforeinstallprompt", onPrompt); window.removeEventListener("appinstalled", onInstalled); };
+  }, [refresh]);
+
+  const post = async (body: Record<string, unknown>) => {
+    const res = await fetch("/api/admin/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const json = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) throw new Error(json.error || "Could not save.");
+  };
+
+  const turnOn = useCallback(async (want: AlertLevel) => {
+    setBusy(true); setError("");
+    try {
+      if (!pushKey) throw new Error("Notifications are not set up on the server yet (the two VAPID keys are missing in Netlify).");
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") { setStatus(permission === "denied" ? "blocked" : "off"); return; }
+      const reg = await navigator.serviceWorker.ready;
+      const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(pushKey) }));
+      const json = sub.toJSON();
+      await post({ endpoint: sub.endpoint, p256dh: json.keys?.p256dh, auth: json.keys?.auth, level: want, device: deviceName() });
+      store.set("zl-assistant-level", want);
+      setLevel(want); setStatus("on");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not turn notifications on.");
+    } finally { setBusy(false); }
+  }, [pushKey]);
+
+  const turnOff = useCallback(async () => {
+    setBusy(true); setError("");
+    try {
+      const reg = await navigator.serviceWorker.getRegistration("/assistant");
+      const sub = await reg?.pushManager.getSubscription();
+      if (sub) { await post({ action: "off", endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+      setStatus("off");
+    } finally { setBusy(false); }
+  }, []);
+
+  const test = useCallback(async () => {
+    setBusy(true); setError("");
+    try {
+      const reg = await navigator.serviceWorker.getRegistration("/assistant");
+      const sub = await reg?.pushManager.getSubscription();
+      if (!sub) throw new Error("Turn notifications on first.");
+      await post({ action: "test", endpoint: sub.endpoint });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The test could not be sent.");
+    } finally { setBusy(false); }
+  }, []);
+
+  const setSound = useCallback((on: boolean) => { setSoundState(on); soundRef.current = on; store.set("zl-assistant-sound", on ? "1" : "0"); }, []);
+
+  /** Two soft notes. `urgent` (needs you, new order) is a little brighter. Silent until the owner has tapped the page once. */
+  const chime = useCallback((urgent = false) => {
+    if (!soundRef.current) return;
+    try {
+      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = (audio.current ??= new Ctx());
+      if (ctx.state === "suspended") ctx.resume().catch(() => {});
+      const notes = urgent ? [784, 1046.5, 1318.5] : [659.3, 880];
+      notes.forEach((f, i) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        const t = ctx.currentTime + i * 0.13;
+        o.type = "sine"; o.frequency.value = f;
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(0.16, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+        o.connect(g).connect(ctx.destination);
+        o.start(t); o.stop(t + 0.55);
+      });
+    } catch { /* no sound on this device */ }
+  }, []);
+
+  const install = useCallback(async () => {
+    if (!prompt) return;
+    await prompt.prompt();
+    await prompt.userChoice.catch(() => null);
+    setPrompt(null);
+  }, [prompt]);
+
+  return { status, level, sound, ios, installed, canInstall: Boolean(prompt), busy, error, turnOn, turnOff, test, setSound, chime, install };
+}
+export type Alerts = ReturnType<typeof useAlerts>;
+
+function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}
+      className={`relative h-7 w-12 shrink-0 rounded-full transition ${on ? "bg-peacock" : "bg-line"}`}>
+      <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${on ? "left-[22px]" : "left-0.5"}`} />
+    </button>
+  );
+}
+
+/** The notifications sheet: turn alerts on for this device, choose how much to hear, test it, and add the app to the phone. */
+export function AlertsSheet({ a, onClose }: { a: Alerts; onClose: () => void }) {
+  const on = a.status === "on";
+  const levels: { v: AlertLevel; t: string; d: string }[] = [
+    { v: "important", t: "Only when I am needed", d: "A question the assistant cannot answer, a new order, or a message in a chat nobody else will answer." },
+    { v: "all", t: "Every customer message", d: "Also buzz for chats the assistant is answering on its own." },
+  ];
+  return (
+    <div className="fixed inset-0 z-[70] grid place-items-end bg-deep/55 backdrop-blur-[2px] sm:place-items-center" role="dialog" aria-modal="true" aria-label="Notifications" onClick={onClose}>
+      <div className="pop-in max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[28px] sm:p-7" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="display text-[1.7rem]">Notifications</h2>
+            <p className="mt-1 text-sm leading-relaxed text-muted">Your phone buzzes the moment a customer needs you, even when this app is closed.</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted hover:bg-mist">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+
+        <div className={`mt-5 flex items-center gap-3.5 rounded-2xl p-4 ${on ? "bg-[#e6f2ea]" : "bg-mist"}`}>
+          <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${on ? "bg-[#1f7a4d] text-white" : "bg-white text-muted ring-1 ring-line"}`}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2.5h-15z" /><path d="M10 21h4" /></svg>
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">{on ? "On for this device" : a.status === "blocked" ? "Blocked in this browser" : a.status === "needs-install" ? "Add the app to your phone first" : a.status === "unsupported" ? "Not available in this browser" : "Off for this device"}</p>
+            <p className="text-xs leading-relaxed text-muted">
+              {on ? "Each phone or computer is switched on separately."
+                : a.status === "blocked" ? "Open this site's settings in the browser, allow notifications, then come back."
+                : a.status === "needs-install" ? "On iPhone, notifications work once the app is on the home screen. The steps are below."
+                : a.status === "unsupported" ? "Use Chrome on Android or a computer, or Safari on iPhone."
+                : "Turn on to hear from customers straight away."}
+            </p>
+          </div>
+          {(on || a.status === "off") && <Toggle on={on} label="Notifications on this device" onChange={(v) => (v ? a.turnOn(a.level) : a.turnOff())} />}
+        </div>
+
+        {(on || a.status === "off") && (
+          <fieldset className="mt-4 grid gap-2" disabled={a.busy}>
+            <legend className="mb-2 text-sm font-semibold">What to buzz for</legend>
+            {levels.map((l) => (
+              <label key={l.v} className={`flex cursor-pointer gap-3 rounded-2xl border p-3.5 transition ${a.level === l.v ? "border-peacock bg-tint/50" : "border-line hover:border-peacock/50"}`}>
+                <input type="radio" name="level" checked={a.level === l.v} onChange={() => a.turnOn(l.v)} className="mt-1 h-4 w-4 accent-[#0f4443]" />
+                <span><span className="block text-sm font-semibold">{l.t}</span><span className="block text-xs leading-relaxed text-muted">{l.d}</span></span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+
+        <div className="mt-4 flex items-center justify-between gap-4 rounded-2xl border border-line p-3.5">
+          <span><span className="block text-sm font-semibold">Sound while the app is open</span><span className="block text-xs text-muted">A soft chime for a new message; a brighter one when you are needed.</span></span>
+          <Toggle on={a.sound} label="Sound while the app is open" onChange={(v) => { a.setSound(v); if (v) setTimeout(() => a.chime(), 60); }} />
+        </div>
+
+        {a.error && <p role="alert" className="mt-3 rounded-xl bg-rose/10 px-3.5 py-2.5 text-sm font-medium text-rose">{a.error}</p>}
+        {on && <button type="button" onClick={a.test} disabled={a.busy} className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-full border border-peacock px-5 text-sm font-semibold text-peacock transition hover:bg-peacock hover:text-white disabled:opacity-50">{a.busy ? "Sending…" : "Send a test notification"}</button>}
+
+        {!a.installed && (
+          <div className="mt-5 rounded-2xl bg-deep p-4 text-cream">
+            <div className="flex items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/assistant/icon-192.png" alt="" width={44} height={44} className="rounded-xl" />
+              <div><p className="font-semibold">Put the assistant on your phone</p><p className="text-xs text-cream/65">Opens full screen, like WhatsApp, with its own icon.</p></div>
+            </div>
+            {a.canInstall ? (
+              <button type="button" onClick={a.install} className="mt-3.5 inline-flex min-h-11 w-full items-center justify-center rounded-full bg-marigold px-5 text-sm font-semibold text-ink">Install the app</button>
+            ) : a.ios ? (
+              <ol className="mt-3.5 space-y-1.5 text-sm text-cream/85">
+                <li>1. Open this page in Safari.</li>
+                <li>2. Tap the Share button, then “Add to Home Screen”.</li>
+                <li>3. Open the app from the home screen and turn notifications on here.</li>
+              </ol>
+            ) : (
+              <p className="mt-3.5 text-sm text-cream/85">In Chrome, open the menu (⋮) and choose “Install app” or “Add to Home screen”.</p>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

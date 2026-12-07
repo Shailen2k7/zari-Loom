@@ -2,6 +2,7 @@
 // Same two drivers as store.ts (Supabase, or the local JSON file). Server only.
 import "server-only";
 import crypto from "node:crypto";
+import { notifyOwner } from "./push";
 import { check, getRule, list, readDb, sb, setRule, usingSupabase, writeDb } from "./store";
 import type { BotMode, ChatKind, ChatMessage, ChatSender, ChatState, ChatStatus, Conversation } from "./types";
 
@@ -72,6 +73,21 @@ export async function listConversations(limit = 200): Promise<Conversation[]> {
 export type ConversationPatch = Partial<Pick<Conversation, "name" | "status" | "needsOwner" | "unread" | "language" | "state">>;
 
 export async function updateConversation(id: string, patch: ConversationPatch) {
+  await write(id, patch);
+  // Whenever a chat starts needing the owner (a question for them, a new order, a reply that failed), their phone buzzes.
+  if (patch.needsOwner) {
+    const c = await getConversation(id).catch(() => null);
+    if (c && !c.phone.startsWith("sim:")) {
+      const order = /^Send payment details/i.test(patch.needsOwner);
+      await notifyOwner({
+        kind: order ? "order" : "needs", tag: id, url: `/assistant?c=${id}`,
+        title: order ? `New order · ${c.name || "+" + c.phone}` : `Needs you · ${c.name || "+" + c.phone}`,
+        body: patch.needsOwner.split(" · ")[order ? 0 : patch.needsOwner.split(" · ").length - 1].slice(0, 160),
+      });
+    }
+  }
+}
+async function write(id: string, patch: ConversationPatch) {
   if (usingSupabase) {
     const m: Record<string, unknown> = {};
     if (patch.name !== undefined) m.name = patch.name;

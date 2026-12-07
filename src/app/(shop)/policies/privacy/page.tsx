@@ -16,7 +16,7 @@ export default function PrivacyPage() {
           <li><strong>Your order details:</strong> name, mobile number, email (if you give one), delivery address and the pieces you buy.</li>
           <li><strong>Payment status:</strong> whether a payment went through. Card and UPI details are handled by our payment provider; we never see or store them.</li>
           <li><strong>Your WhatsApp choice:</strong> if you tick the box to hear about new drops, we save that you agreed, when, and the exact words you agreed to.</li>
-          <li><strong>Messages:</strong> what you send us on WhatsApp, so we can help with your order.</li>
+          <li><strong>Messages:</strong> what you send us on WhatsApp, so we can help with your order. An AI assistant helps answer WhatsApp messages; our team reads these chats and can step in.</li>
         </ul>
       </Section>
       <Section title="Why we use it">

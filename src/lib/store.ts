@@ -45,6 +45,8 @@ export interface FileDb {
   /** WhatsApp conversations and their messages (see chat-store.ts). */
   chats?: Conversation[];
   chatMessages?: ChatMessage[];
+  /** Phones and browsers that get the assistant app's notifications (see push.ts). */
+  pushSubs?: { endpoint: string; p256dh: string; auth: string; level: "all" | "important"; device: string; createdAt: string }[];
 }
 const FILE = path.join(process.cwd(), ".data", "store.json");
 export function readDb(): FileDb {

@@ -13,7 +13,7 @@ const I = {
 export const adminNav = [
   { href: "/admin", label: "Today", icon: I.home },
   { href: "/admin/products", label: "Pieces", icon: I.pieces },
-  { href: "/admin/inbox", label: "Inbox", icon: I.inbox },
+  { href: "/assistant", label: "Assistant", icon: I.inbox },
   { href: "/admin/orders", label: "Orders", icon: I.orders },
   { href: "/admin/customers", label: "Customers", icon: I.people },
 ];
