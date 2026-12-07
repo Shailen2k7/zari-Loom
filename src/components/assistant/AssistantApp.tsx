@@ -161,6 +161,7 @@ function Bubble({ m, convoId, sim, first, onButton }: { m: ChatMessage; convoId:
         {en && <p className="mt-1 rounded-xl bg-white/80 px-3 py-1.5 text-xs leading-relaxed text-muted ring-1 ring-line"><span className="font-semibold text-ink">English:</span> {en}</p>}
         <p className={`mt-0.5 flex items-center gap-1.5 px-1 text-[0.6875rem] text-muted ${mine ? "justify-end" : ""}`}>
           {clock(m.createdAt)}{mine && !sim && <Ticks status={m.status} />}
+          {m.status === "failed" && typeof m.meta.error === "string" && <span className="max-w-[16rem] truncate text-rose/80" title={m.meta.error}>· {m.meta.error}</span>}
           {foreign && !en && <button type="button" onClick={toEnglish} disabled={busy} className="font-semibold text-peacock underline underline-offset-2">{busy ? "Translating…" : "Translate"}</button>}
         </p>
       </div>

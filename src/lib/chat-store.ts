@@ -172,6 +172,15 @@ export async function listMessages(conversationId: string, limit = 200): Promise
   return (readDb().chatMessages ?? []).filter((m) => m.conversationId === conversationId).slice(-limit);
 }
 
+/** The latest tick WhatsApp reported for a message we sent ("sent", "delivered", "read", "failed"). */
+export async function messageStatus(waMessageId: string): Promise<string> {
+  if (usingSupabase) {
+    const r = check(await sb().from("messages").select("status").eq("wa_message_id", waMessageId).maybeSingle()) as { status: string } | null;
+    return r?.status ?? "";
+  }
+  return readDb().chatMessages?.find((x) => x.waMessageId === waMessageId)?.status ?? "";
+}
+
 /** Delivery ticks from WhatsApp. Never moves a status backwards (read stays read). */
 export async function setMessageStatus(waMessageId: string, status: string) {
   const rank: Record<string, number> = { "": 0, sent: 1, delivered: 2, read: 3, failed: 4 };

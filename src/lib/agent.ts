@@ -32,7 +32,7 @@ const TOOLS: Anthropic.Tool[] = [
     description: "Send one WhatsApp text message to the customer. This is the ONLY way your words reach them: anything you write outside this tool is a private note that nobody reads. Call it for every reply. To introduce cards, call send_message, then show_pieces, then send_message again for your closing line, all in one go.",
     input_schema: {
       type: "object",
-      properties: { text: { type: "string", description: "The message, written to the customer in their language. One to four short lines." } },
+      properties: { text: { type: "string", description: "What you say, in the customer's language. A blank line between two thoughts sends them as separate WhatsApp bubbles, the way people text. One to three bubbles, each one or two short lines." } },
       required: ["text"],
     },
   },
@@ -54,7 +54,7 @@ const TOOLS: Anthropic.Tool[] = [
   },
   {
     name: "show_pieces",
-    description: "Send product cards to the customer: each card is the photo, name, price and two buttons (buy, more photos). Use for one to three pieces at a time. Send a one-line introduction with send_message just before it.",
+    description: "Send product cards to the customer: each card is the photo, name, price and two buttons (buy, more photos). Use for one to three pieces at a time. Send a short, casual introduction with send_message just before it. The cards always arrive before your next message.",
     input_schema: {
       type: "object",
       properties: {
@@ -143,7 +143,13 @@ type Ctx = {
   stopped: boolean;
   /** How many messages (text, cards, photos) reached the customer in this run. */
   delivered: number;
+  /** WhatsApp's own words when it refused a message in this run: stop at once, do not keep trying. */
+  sendError?: string;
   lastSaid?: string;
+  /** WhatsApp id of the last card or photo sent: the next message waits until it has reached the phone. */
+  lastMedia?: string;
+  /** When the last real message left, so bubbles are spaced like a person typing. */
+  lastSentAt?: number;
 };
 
 const byCode = (c: Ctx, code: unknown) => c.products.find((p) => p.code === String(code ?? "").replace(/\D/g, ""));
@@ -155,18 +161,52 @@ const photoLink = (p: Product, i = 0) => shareImage(mediaSrc(p.media[i], 1200), 
 /** Send something through WhatsApp and keep a copy for the inbox. A failed send is recorded, never thrown. */
 async function send(c: Ctx, kind: ChatMessage["kind"], body: string, meta: Record<string, unknown>, go: () => Promise<string>) {
   let id = "", status = "sent";
+  await keepOrder(c, kind, body);
   try {
     id = await go();
+    if (id) {
+      c.lastSentAt = Date.now();
+      c.lastMedia = kind === "card" || kind === "image" ? id : undefined;
+    }
   } catch (e) {
     status = "failed";
     meta = { ...meta, error: e instanceof WaError ? e.message : "Could not send" };
     console.error("WhatsApp send failed:", e);
-    // The customer did not get this message: the owner must know.
-    await chat.updateConversation(c.convo.id, { needsOwner: "WhatsApp could not deliver the assistant's reply. Please reply yourself." }).catch(() => {});
+    c.sendError = whyNotSent(e);
   }
   await chat.addMessage({ conversationId: c.convo.id, direction: "out", sender: "ai", kind, body, meta, waMessageId: id || undefined, status });
   if (status === "sent") c.delivered++;
   return status === "sent";
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/**
+ * WhatsApp does not promise order: a card has to fetch its photo, so a text sent right after it often lands first.
+ * Before the next message, wait until the last card or photo is on the phone (or a few seconds, if the phone is offline).
+ * Text bubbles also get a short typing gap, so a reply arrives the way a person sends it.
+ */
+async function keepOrder(c: Ctx, kind: ChatMessage["kind"], body: string) {
+  if (c.lastMedia) {
+    const id = c.lastMedia;
+    c.lastMedia = undefined;
+    const until = Date.now() + 5000;
+    while (Date.now() < until) {
+      const s = await chat.messageStatus(id).catch(() => "");
+      if (s === "delivered" || s === "read" || s === "failed") break;
+      await sleep(350);
+    }
+  }
+  if (c.lastSentAt && kind === "text") {
+    const gap = Math.min(600 + body.length * 12, 1800) - (Date.now() - c.lastSentAt);
+    if (gap > 0) await sleep(gap);
+  }
+}
+/** WhatsApp's refusal, in words the owner can act on. */
+function whyNotSent(e: unknown) {
+  if (!(e instanceof WaError)) return "WhatsApp could not be reached";
+  if (e.code === 190 || /token|session|oauth|signature/i.test(e.message)) return "the WhatsApp token in Netlify is not valid (replace WHATSAPP_TOKEN)";
+  if (e.code === 131047 || /24 hours|re-engage/i.test(e.message)) return "more than 24 hours since the customer last wrote";
+  if (e.code === 131030 || /allowed list|recipient phone number not in/i.test(e.message)) return "this number is not allowed yet (app still in test setup)";
+  return `WhatsApp said: ${e.message}`.slice(0, 200);
 }
 const say = (c: Ctx, text: string) => send(c, "text", text, {}, () => c.transport.text(c.convo.phone, text));
 const note = (c: Ctx, text: string) =>
@@ -371,9 +411,14 @@ async function sendMessage(c: Ctx, i: Record<string, unknown>) {
   if (INTERNAL.test(text)) return { error: "Not sent: this reads like internal notes, not a message to the customer. Rewrite it speaking directly to them, with no mention of tools, rules, notes or \"the customer\"." };
   // The same sentence twice in a row is a slip, not a reply.
   if (c.lastSaid === text) return { error: "Not sent: you already sent exactly this." };
-  const ok = await say(c, text);
   c.lastSaid = text;
-  return ok ? { sent: true } : { sent: false, why: "WhatsApp could not deliver it. The owner has been told." };
+  // A blank line starts a new bubble, the way people text: greeting, then the point, then the question.
+  const parts = text.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
+  const bubbles = parts.length > 3 ? [...parts.slice(0, 2), parts.slice(2).join("\n\n")] : parts;
+  for (const b of bubbles) {
+    if (!(await say(c, b))) return { sent: false, why: "WhatsApp could not deliver it. The owner has been told." };
+  }
+  return { sent: true };
 }
 
 async function runTool(c: Ctx, name: string, input: Record<string, unknown>): Promise<unknown> {
@@ -485,6 +530,8 @@ async function think(c: Ctx): Promise<ReplyResult> {
       }
       if (call.name === "send_message" && (out as { error?: string }).error) refused = true;
       results.push({ type: "tool_result", tool_use_id: call.id, content: JSON.stringify(out) });
+      // WhatsApp refused a message: trying again in other words cannot help. Stop and tell the owner why.
+      if (c.sendError) return { ok: false, reason: c.sendError, usage };
     }
     // When the turn was only messages and cards and ended on a message, the reply is complete: no need to ask the model again.
     const onlySpeech = calls.every((t) => t.name === "send_message" || t.name === "show_pieces");
@@ -533,8 +580,11 @@ export async function respond(conversationId: string, transport: Transport, opts
       const ctx: Ctx = { convo, transport, products: sellable(all, rules), rules, defaultPct, state: convo.state ?? {}, stopped: false, delivered: 0 };
       result = await think(ctx);
       if (!result.ok) {
-        await note(ctx, `The assistant could not reply (${result.reason ?? "unknown"}). Please answer this customer yourself.`);
-        await chat.updateConversation(conversationId, { needsOwner: "Assistant could not reply" });
+        const failedSend = Boolean(ctx.sendError);
+        await note(ctx, failedSend
+          ? `The assistant's reply was not delivered: ${ctx.sendError}. Fix that, then press Hand back or reply yourself.`
+          : `The assistant could not reply (${result.reason ?? "unknown"}). Please answer this customer yourself.`);
+        await chat.updateConversation(conversationId, { needsOwner: failedSend ? `Reply not delivered: ${ctx.sendError}` : "Assistant could not reply" });
         break;
       }
       if (ctx.stopped) break;
