@@ -194,7 +194,7 @@ function StorePreview({ p, f, media, reveal }: { p: Product; f: Fields; media: M
           <span className="btn btn-primary pointer-events-none w-full !min-h-9 !py-1.5 text-xs">Add to bag</span>
           <span className="btn btn-wa pointer-events-none w-full !min-h-9 !py-1.5 text-xs">Buy on WhatsApp</span>
         </div>
-        <p className="mt-3 text-xs text-muted">Ships next working day · 3 to 6 days · Free above {inr(delivery.freeShippingAbove)} · 7-day returns</p>
+        <p className="mt-3 text-xs text-muted">Ships next working day · 3 to 6 days · Free above {inr(delivery.freeShippingAbove)} · Packed on video · No returns</p>
       </div>
       <div className="border-t border-line bg-white p-4">
         <p className="text-[0.6875rem] font-semibold text-muted">On Google</p>

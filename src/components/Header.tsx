@@ -31,7 +31,7 @@ export function Header() {
     <>
       <ChromeHeight />
       <p data-chrome className="bg-deep px-4 py-2 text-center text-[0.8125rem] font-medium text-cream/90">
-        Shipping across India<span className="hidden sm:inline"> · Free above ₹2,999</span> · 7-day returns
+        Shipping across India<span className="hidden sm:inline"> · Free above ₹2,999</span> · Every order packed on video
       </p>
       <header data-chrome className="sticky top-0 z-40 border-b border-line bg-mist/95 backdrop-blur">
         <div className="wrap grid grid-cols-[1fr_auto_1fr] items-center gap-2 py-2.5 md:py-3">

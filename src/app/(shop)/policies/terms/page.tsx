@@ -5,7 +5,7 @@ import { Policy, Section } from "@/components/Policy";
 
 export const metadata: Metadata = {
   title: "Terms",
-  description: `The terms for buying from ${site.brand}: orders, prices, payment, delivery and returns.`,
+  description: `The terms for buying from ${site.brand}: orders, prices, payment and delivery.`,
   alternates: { canonical: "/policies/terms" },
 };
 
@@ -23,11 +23,11 @@ export default function TermsPage() {
         <p>Prices are in Indian rupees and include all taxes. Delivery charges, if any, are shown before you pay. We take UPI and cards; there is no cash on delivery.</p>
         <p>If a price is shown wrongly by mistake, we will tell you before shipping and you can cancel for a full refund.</p>
       </Section>
-      <Section title="Delivery, returns and refunds">
-        <p>These are set out in our <Link href="/policies/shipping-returns" className="font-medium text-peacock underline underline-offset-4">Shipping and returns</Link> policy.</p>
+      <Section title="Delivery and returns">
+        <p>These are set out in our <Link href="/policies/shipping-returns" className="font-medium text-peacock underline underline-offset-4">Shipping and returns</Link> policy. All sales are final: we do not accept returns or exchanges.</p>
       </Section>
       <Section title="Cancelling an order">
-        <p>You can cancel any time before your order ships by messaging us on WhatsApp, and we refund you in full. Once it has shipped, please use a return instead.</p>
+        <p>You can cancel any time before your order ships by messaging us on WhatsApp, and we refund you in full. Once it has shipped, the sale is final.</p>
       </Section>
       <Section title="Your details">
         <p>How we use your details is explained in our <Link href="/policies/privacy" className="font-medium text-peacock underline underline-offset-4">Privacy</Link> policy.</p>

@@ -19,8 +19,24 @@ type Toast = { id: string; convoId: string; title: string; body: string; urgent:
 type Done = { ok: true } | { error: string };
 
 const DAY = 24 * 60 * 60 * 1000;
+/**
+ * The app stays open for days, and every new upload replaces the server code its buttons talk to.
+ * When a button hits code that no longer exists, reload once to pick up the new version, instead of failing quietly.
+ */
+function staleApp(e: unknown) {
+  const text = e instanceof Error ? e.message : String(e ?? "");
+  const stale = /server action|failed to find|unexpected response|deployment/i.test(text);
+  if (stale && typeof window !== "undefined") {
+    const last = Number(sessionStorage.getItem("zl-reloaded") || 0);
+    if (Date.now() - last > 60_000) { sessionStorage.setItem("zl-reloaded", String(Date.now())); window.location.reload(); }
+  }
+  return stale;
+}
 const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
 const isSim = (c: { phone: string }) => c.phone.startsWith("sim:");
+/** Hindi in Latin letters (Hinglish) and common Indian-language words, so "Translate" shows only where it helps. */
+const HINGLISH = /\b(hai|hain|kya|nahi|nahin|aap|aapka|aapki|mujhe|chahiye|karo|kariye|kijiye|hoon|hu|mein|bhi|toh|haan|acha|accha|theek|thik|kitna|kitne|kaise|kab|wala|wali|bhai|didi|ji|yeh|ye|woh|lekin|aur|matlab|batao|bataiye|dikhao|dikhaiye|kar|ho|tha|thi|raha|rahi|sakte|milega|kuch|sab|abhi|please ji)\b/i;
+const notEnglish = (t: string) => /[^\u0000-\u024f\u2000-\u2bff\u{1F000}-\u{1FAFF}\ufe0f\u200d]/u.test(t) || HINGLISH.test(t);
 const title = (c: Conversation) => (isSim(c) ? "Test chat" : c.name || prettyPhone(c.phone));
 const prettyPhone = (p: string) => (p.startsWith("91") && p.length === 12 ? `+91 ${p.slice(2, 7)} ${p.slice(7)}` : `+${p}`);
 const sameDay = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
@@ -153,7 +169,7 @@ function Bubble({ m, convoId, sim, first, onButton }: { m: ChatMessage; convoId:
   const code = typeof m.meta.code === "string" ? m.meta.code : "";
   const status = mine && !sim ? m.status : undefined;
   // Customer messages can be read in English with one tap (any language, including Hinglish).
-  const foreign = !mine && m.kind === "text" && !m.meta.buttonId && m.body.trim().length > 3;
+  const foreign = !mine && m.kind === "text" && !m.meta.buttonId && m.body.trim().length > 3 && notEnglish(m.body);
   async function toEnglish() {
     setBusy(true);
     const r = await translateMessage(convoId, m.id).catch(() => null);
@@ -291,7 +307,7 @@ function BotSettings({ settings, onClose, onSaved }: { settings: Settings; onClo
 }
 
 // ---------- beside the chat: who this is, what they were shown, the order ----------
-function SidePanel({ convo, side, onClose }: { convo: Conversation; side: Side; onClose?: () => void }) {
+function SidePanel({ convo, side, answers, onClose }: { convo: Conversation; side: Side; answers: boolean; onClose?: () => void }) {
   const sim = isSim(convo);
   const left = convo.lastInboundAt ? DAY - (Date.now() - new Date(convo.lastInboundAt).getTime()) : 0;
   const hours = Math.max(0, Math.floor(left / 3600000)), mins = Math.max(0, Math.floor((left % 3600000) / 60000));
@@ -308,7 +324,7 @@ function SidePanel({ convo, side, onClose }: { convo: Conversation; side: Side; 
           {sim ? <p className="mt-0.5 text-sm text-muted">You, pretending to be a customer</p>
             : <a href={`https://wa.me/${convo.phone}`} target="_blank" rel="noopener noreferrer" className="mt-0.5 text-sm font-medium text-[#008069] underline underline-offset-4">{prettyPhone(convo.phone)}</a>}
           <div className="mt-3 flex flex-wrap justify-center gap-1.5">
-            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${convo.status === "human" ? "bg-[#008069] text-white" : "bg-[#e3f1e8] text-[#17613a]"}`}>{convo.status === "human" ? "You are replying" : "Assistant is replying"}</span>
+            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${convo.status === "human" ? "bg-[#008069] text-white" : "bg-[#e3f1e8] text-[#17613a]"}`}>{convo.status === "human" ? "You are replying" : answers ? "Assistant is replying" : "Waiting for you"}</span>
             {convo.language && <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-muted ring-1 ring-line">{convo.language}</span>}
           </div>
         </div>
@@ -358,7 +374,7 @@ function SidePanel({ convo, side, onClose }: { convo: Conversation; side: Side; 
 
         {Boolean(side?.flags.length) && (
           <section className="mt-5">
-            <p className="text-sm font-semibold">The assistant asked you</p>
+            <p className="text-sm font-semibold">{convo.needsOwner ? "The assistant asked you" : "Earlier requests (dealt with)"}</p>
             <ul className="mt-2 space-y-1.5">
               {side!.flags.map((f, i) => <li key={i} className="rounded-xl bg-marigold/12 px-3 py-2 text-xs leading-relaxed text-amber ring-1 ring-marigold/25">{f}</li>)}
             </ul>
@@ -392,12 +408,18 @@ export function AssistantApp({ initial, brand = "Zari & Loom", initialOpen = "",
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const [a] = brand.split("&").map((s) => s.trim());
 
+  const cleared = useRef(new Map<string, number>());
   const load = useCallback(async (id = openRef.current) => {
     try {
       const res = await fetch(`/api/admin/inbox${id ? `?c=${encodeURIComponent(id)}` : ""}`, { cache: "no-store" });
       if (res.status === 401) { window.location.href = "/admin/login?next=/assistant"; return; }
       const json = (await res.json()) as Data;
       if (!res.ok) return setMsg(json.error || "Could not load the chats.");
+      // A poll that left before "Done" was pressed must not bring the flag back.
+      for (const c of json.conversations) {
+        const t = cleared.current.get(c.id);
+        if (t && Date.now() - t < 15_000) c.needsOwner = "";
+      }
       // Ignore an answer for a chat the owner has already left.
       if ((json.open || "") === openRef.current) setData(json);
       else setData((d) => ({ ...d, conversations: json.conversations, settings: json.settings }));
@@ -459,6 +481,7 @@ export function AssistantApp({ initial, brand = "Zari & Loom", initialOpen = "",
 
   const real = useMemo(() => data.conversations.filter((c) => !isSim(c)), [data.conversations]);
   const needs = useMemo(() => real.filter((c) => c.needsOwner || (c.status === "human" && c.unread > 0)), [real]);
+  const botAnswers = (c: Conversation) => data.settings.mode === "on" || (data.settings.mode === "test" && data.settings.testNumbers.includes(c.phone));
 
   // Something new while the owner is looking elsewhere: a chime, a small card, and the count on the tab and app icon.
   useEffect(() => {
@@ -490,17 +513,23 @@ export function AssistantApp({ initial, brand = "Zari & Loom", initialOpen = "",
 
   const act = async (fn: () => Promise<Done>) => {
     setBusy(true); setMsg("");
-    const r = await fn().catch(() => ({ error: "That did not work. Check the internet and try again." }));
-    if ("error" in r) setMsg(r.error);
+    const r = await fn().catch((e: unknown) => (staleApp(e) ? { error: "" } : { error: "That did not work. Check the internet and try again." }));
+    if ("error" in r && r.error) setMsg(r.error);
     await load();
     setBusy(false);
   };
+  /** Mark a chat's "Needs you" as dealt with: it goes from the screen at once, and stays gone while the server catches up. */
+  function done(id: string) {
+    cleared.current.set(id, Date.now());
+    setData((d) => ({ ...d, conversations: d.conversations.map((c) => (c.id === id ? { ...c, needsOwner: "" } : c)) }));
+    act(() => clearNeed(id));
+  }
 
   /** Show the message at once, then send it. Several can be on their way at the same time. */
   async function deliver(p: Pending, fn: () => Promise<Done | { ok: true; id: string }>) {
     setPending((list) => [...list, p]);
     setMsg("");
-    const r = await fn().catch(() => ({ error: "Not sent. Check the internet." }));
+    const r = await fn().catch((e: unknown) => ({ error: staleApp(e) ? "The app was just updated. Reloading…" : "Not sent. Check the internet." }));
     if ("error" in r) return setPending((list) => list.map((x) => (x.id === p.id ? { ...x, failed: r.error } : x)));
     await load();
     setPending((list) => list.filter((x) => x.id !== p.id));
@@ -518,7 +547,7 @@ export function AssistantApp({ initial, brand = "Zari & Loom", initialOpen = "",
     deliver(fresh(label), () => simSend({ buttonId: id, buttonTitle: label }));
   }
   async function openTest() {
-    const existing = data.conversations.find(isSim);
+    const existing = data.conversations.find((c) => c.phone === "sim:owner");
     if (existing) return choose(existing.id);
     setBusy(true);
     const r = await simReset().catch(() => ({ error: "Could not open the test chat." }));
@@ -559,7 +588,7 @@ export function AssistantApp({ initial, brand = "Zari & Loom", initialOpen = "",
   const mode = modeText[data.settings.mode];
   const windowOpen = convo?.lastInboundAt ? Date.now() - new Date(convo.lastInboundAt).getTime() < DAY : false;
   const last = messages.filter((m) => m.kind !== "note").at(-1);
-  const answering = Boolean(convo && convo.status === "ai" && (sim || data.settings.mode === "on" || (data.settings.mode === "test" && data.settings.testNumbers.includes(convo.phone))));
+  const answering = Boolean(convo && convo.status === "ai" && (sim || botAnswers(convo)));
   const typing = answering && ((last?.direction === "in" && Date.now() - new Date(last.createdAt).getTime() < 90_000) || waiting.some((p) => p.side === "in" && !p.failed));
   fastRef.current = typing || pending.some((p) => !p.failed);
   const setupMissing = data.setup.missing.length > 0 || !data.setup.ai;
@@ -653,7 +682,7 @@ export function AssistantApp({ initial, brand = "Zari & Loom", initialOpen = "",
                     className={`group flex w-full items-center gap-3 pl-3 text-left transition ${open === c.id ? "bg-[#f0f2f5]" : "hover:bg-[#f5f6f6]"}`}>
                     <span className="relative py-2.5">
                       <Avatar c={c} size={49} />
-                      {!isSim(c) && c.status === "ai" && <span className="absolute bottom-2 -right-0.5 grid h-[18px] w-[18px] place-items-center rounded-full bg-[#00a884] text-white ring-2 ring-white" title="Assistant is replying"><Svg size={10} w={2.6}>{I.spark}</Svg></span>}
+                      {!isSim(c) && c.status === "ai" && botAnswers(c) && <span className="absolute bottom-2 -right-0.5 grid h-[18px] w-[18px] place-items-center rounded-full bg-[#00a884] text-white ring-2 ring-white" title="Assistant is replying"><Svg size={10} w={2.6}>{I.spark}</Svg></span>}
                     </span>
                     <span className="min-w-0 flex-1 border-b border-[#e9edef] py-3 pr-3.5 group-last:border-transparent">
                       <span className="flex items-baseline justify-between gap-2">
@@ -739,7 +768,7 @@ export function AssistantApp({ initial, brand = "Zari & Loom", initialOpen = "",
                     <div className="flex shrink-0 items-start gap-3 bg-[#fff6d9] px-4 py-2.5 text-sm text-[#54656f] shadow-[0_1px_2px_rgb(11_20_26/0.08)]">
                       <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#f0b330]" />
                       <p className="min-w-0 flex-1 leading-relaxed"><span className="font-semibold text-[#111b21]">Needs you:</span> {convo.needsOwner}</p>
-                      <button type="button" disabled={busy} onClick={() => act(() => clearNeed(convo.id))} className="shrink-0 font-semibold text-[#008069] hover:underline">Done</button>
+                      <button type="button" disabled={busy} onClick={() => done(convo.id)} className="shrink-0 font-semibold text-[#008069] hover:underline">Done</button>
                     </div>
                   )}
 
@@ -803,10 +832,10 @@ export function AssistantApp({ initial, brand = "Zari & Loom", initialOpen = "",
                   </div>
                 </div>
 
-                <aside className="hidden min-h-0 border-l border-[#e9edef] xl:block" aria-label="About this chat"><SidePanel convo={convo} side={data.side} /></aside>
+                <aside className="hidden min-h-0 border-l border-[#e9edef] xl:block" aria-label="About this chat"><SidePanel convo={convo} side={data.side} answers={answering} /></aside>
                 {showSide && (
                   <div className="fixed inset-0 z-[60] flex justify-end bg-[#0b141a]/40 xl:hidden" onClick={() => setShowSide(false)}>
-                    <div className="h-full w-full max-w-[380px] pt-[env(safe-area-inset-top)] shadow-2xl" onClick={(e) => e.stopPropagation()}><SidePanel convo={convo} side={data.side} onClose={() => setShowSide(false)} /></div>
+                    <div className="h-full w-full max-w-[380px] pt-[env(safe-area-inset-top)] shadow-2xl" onClick={(e) => e.stopPropagation()}><SidePanel convo={convo} side={data.side} answers={answering} onClose={() => setShowSide(false)} /></div>
                   </div>
                 )}
               </>

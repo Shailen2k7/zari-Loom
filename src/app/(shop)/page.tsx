@@ -100,7 +100,7 @@ export default async function HomePage() {
               <a href={waLink("Hi! I would like to see the new drop.")} target="_blank" rel="noopener noreferrer" className="btn btn-ghost whitespace-nowrap !px-4 sm:!px-7">WhatsApp us</a>
             </div>
             <dl className="mt-10 hidden max-w-md grid-cols-3 border-t border-line pt-6 xl:grid">
-              {[["One of one", "Most pieces"], ["Free", "Shipping over ₹2,999"], ["7 days", "Easy returns"]].map(([a, b]) => (
+              {[["One of one", "Most pieces"], ["Free", "Shipping over ₹2,999"], ["On video", "Every order packed"]].map(([a, b]) => (
                 <div key={b}><dt className="display text-2xl text-peacock">{a}</dt><dd className="label mt-1.5 text-xs text-muted">{b}</dd></div>
               ))}
             </dl>
@@ -284,7 +284,7 @@ export default async function HomePage() {
             [Loom, "Checked piece by piece", "Every weave, border and tassel inspected by hand before it ships."],
             [Eye, "True colour photos", "Shot in daylight and shown in full. Nothing cropped, nothing hidden."],
             [HomeIcon, "Shipping across India", "Free shipping above ₹2,999. Delivered in 3 to 6 days, pay by UPI or card."],
-            [Return, "7-day returns", "Changed your mind? We arrange the pickup within 7 days."],
+            [Return, "Packed on video", "Every order is filmed while it is packed, so you know exactly what was sent."],
           ].map(([Icon, t, d]) => {
             const I = Icon as typeof Loom;
             return (

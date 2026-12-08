@@ -84,7 +84,7 @@ export default async function ProductPage({ params }: Props) {
             {[
               ["Fabric and care", care],
               ["The weave", `${p.weave} is one of the classic Banarasi patterns. The motifs are woven into the cloth with zari thread on the loom, not printed or stuck on, so they stay for the life of the piece.`],
-              ["Shipping and returns", `Delivered across India in 3 to 6 days, with free shipping above ${inr(delivery.freeShippingAbove)}. Easy returns within 7 days of delivery; we arrange the pickup.`],
+              ["Shipping and returns", `Delivered across India in 3 to 6 days, with free shipping above ${inr(delivery.freeShippingAbove)}. Every order is packed on video. All sales are final: no returns or exchanges.`],
             ].map(([t, d]) => (
               <details key={t} className="group">
                 <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 font-semibold [&::-webkit-details-marker]:hidden">

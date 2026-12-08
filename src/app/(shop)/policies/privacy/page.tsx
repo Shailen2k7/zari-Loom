@@ -20,7 +20,7 @@ export default function PrivacyPage() {
         </ul>
       </Section>
       <Section title="Why we use it">
-        <p>To confirm and deliver your order, handle returns and refunds, answer your questions, and keep records the law asks us to keep.</p>
+        <p>To confirm and deliver your order, handle payments, answer your questions, and keep records the law asks us to keep.</p>
         <p>If you opted in, we send new drops and offers on WhatsApp, at most 2 messages a week. Reply STOP at any time and we stop straight away.</p>
       </Section>
       <Section title="Who we share it with">
