@@ -171,6 +171,8 @@ export interface ChatState {
   flagNotes?: { reason: string; note: string }[];
   /** The customer wrote STOP: no marketing, and the assistant stays quiet unless they ask something real. */
   optedOut?: boolean;
+  /** The newest customer message the assistant has answered. Anything newer still needs a reply. */
+  answeredIn?: string;
 }
 
 export interface Conversation {

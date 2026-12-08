@@ -170,13 +170,16 @@ function Bubble({ m, convoId, sim, first, onButton }: { m: ChatMessage; convoId:
               {owner ? "You" : <><Svg size={11} w={2.2}>{I.spark}</Svg>Assistant</>}
             </p>
           )}
-          {m.meta.replyTo !== undefined && !mine && <p className="mx-0.5 mb-0.5 rounded-[5px] border-l-4 border-[#06cf9c] bg-black/[0.04] px-2 py-1 text-[0.75rem] text-[#667781]">Replying to an earlier message</p>}
+          {m.meta.replyTo !== undefined && !m.meta.buttonId && !mine && <p className="mx-0.5 mb-0.5 rounded-[5px] border-l-4 border-[#06cf9c] bg-black/[0.04] px-2 py-1 text-[0.75rem] text-[#667781]">Replying to an earlier message</p>}
           {image && (
             <div className="relative">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={image} alt={m.kind === "card" ? "Product photo" : "Photo"} loading="lazy" className="block max-h-[340px] w-full rounded-[6px] bg-[#f0f2f5] object-contain" />
               {!m.body && m.kind !== "card" && <Stamp at={m.createdAt} status={status} over />}
             </div>
+          )}
+          {typeof m.meta.buttonId === "string" && !mine && (
+            <p className="mx-0.5 mb-0.5 rounded-[5px] border-l-4 border-[#06cf9c] bg-black/[0.04] px-2 py-1 text-[0.75rem] text-[#667781]">Tapped on the card for code {m.meta.buttonId.split(":")[1] ?? ""}</p>
           )}
           {(m.body || m.kind === "card") && (
             <div className="relative whitespace-pre-wrap break-words px-1.5 pb-1 pt-1 text-[0.9375rem] leading-[1.38]">

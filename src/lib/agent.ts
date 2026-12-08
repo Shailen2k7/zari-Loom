@@ -531,6 +531,15 @@ async function think(c: Ctx): Promise<ReplyResult> {
   const history = await chat.listMessages(c.convo.id, HISTORY);
   const turns = await toTurns(c, history);
   if (!turns.length) return { ok: false, reason: "nothing to answer" };
+  // The customer wrote or tapped while our last reply was still going out, so our bubbles were saved after it.
+  // Restate their newest message at the end: the AI must always be answering the customer, never itself.
+  if (turns[turns.length - 1].role === "assistant") {
+    const late = [...history].reverse().find((m) => m.direction === "in" && m.kind !== "note");
+    const again = late ? await toTurns(c, [late]) : [];
+    const first = again[0]?.content;
+    const blocks: Block[] = Array.isArray(first) ? first : [{ type: "text", text: typeof first === "string" ? first : "[The customer is waiting for your reply.]" }];
+    turns.push({ role: "user", content: [{ type: "text", text: "[While your last messages were going out, the customer sent this. It is their newest message: answer it now, and do not repeat what you just said.]" }, ...blocks] });
+  }
   const system: Anthropic.TextBlockParam[] = [
     { type: "text", text: systemPrompt(paymentMode) },
     { type: "text", text: catalogueIndex(c.products.slice(0, 150)), cache_control: { type: "ephemeral" } },
@@ -622,13 +631,17 @@ export async function respond(conversationId: string, transport: Transport, opts
       const newestIn = [...real].reverse().find((m) => m.direction === "in");
       // First round: answer if the customer spoke last. Later rounds: answer anything that arrived while we were replying,
       // even though our own bubbles were saved after it.
-      if (!newestIn || (round === 0 ? last?.direction !== "in" : newestIn.id === answered)) break;
+      const done = round > 0 ? newestIn?.id === answered
+        : convo.state?.answeredIn ? newestIn?.id === convo.state.answeredIn
+        : last?.direction !== "in"; // chats from before answeredIn was kept
+      if (!newestIn || done) break;
       answered = newestIn.id;
       await transport.seen(newestIn.waMessageId);
       const [all, rules, defaultPct] = await Promise.all([store.listProducts(), store.listSalesRules(), store.getDefaultDiscount()]);
       const ctx: Ctx = { convo, transport, products: sellable(all, rules), rules, defaultPct, state: convo.state ?? {}, stopped: false, delivered: 0,
         recent: real.filter((m) => m.sender === "ai" && m.kind === "text").slice(-6).map((m) => m.body) };
       result = await think(ctx);
+      if (result.ok) await chat.patchState(conversationId, (st) => ({ ...st, answeredIn: newestIn.id }));
       if (!result.ok) {
         const failedSend = Boolean(ctx.sendError);
         await note(ctx, failedSend
