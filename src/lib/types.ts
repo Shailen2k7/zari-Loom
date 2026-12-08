@@ -169,6 +169,8 @@ export interface ChatState {
   orderId?: string;
   /** What the assistant has already flagged to the owner, so it tells them once per matter. */
   flagNotes?: { reason: string; note: string }[];
+  /** The customer wrote STOP: no marketing, and the assistant stays quiet unless they ask something real. */
+  optedOut?: boolean;
 }
 
 export interface Conversation {

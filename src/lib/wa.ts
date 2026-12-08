@@ -127,8 +127,10 @@ export type Inbound = {
   mediaId?: string;
   /** For "other": what it was (sticker, location, document…). */
   what?: string;
+  /** WhatsApp id of the message the customer swiped to reply to (a card, usually). */
+  replyTo?: string;
 };
-export type StatusUpdate = { waMessageId: string; status: string };
+export type StatusUpdate = { waMessageId: string; status: string; error?: string };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Pull the messages and delivery ticks out of a webhook body. Ignores anything not for our number. */
@@ -144,7 +146,7 @@ export function parseWebhook(body: any): { messages: Inbound[]; statuses: Status
       for (const m of v.messages ?? []) {
         const phone = String(m.from ?? "").replace(/\D/g, "");
         if (!phone || !m.id) continue;
-        const base = { waMessageId: String(m.id), phone, name: (names.get(phone) ?? "").slice(0, 80) };
+        const base = { waMessageId: String(m.id), phone, name: (names.get(phone) ?? "").slice(0, 80), ...(m.context?.id ? { replyTo: String(m.context.id) } : {}) };
         if (m.type === "text") messages.push({ ...base, type: "text", text: String(m.text?.body ?? "").slice(0, 4000) });
         else if (m.type === "interactive") {
           const r = m.interactive?.button_reply ?? m.interactive?.list_reply;
@@ -153,10 +155,24 @@ export function parseWebhook(body: any): { messages: Inbound[]; statuses: Status
         else if (m.type === "image") messages.push({ ...base, type: "image", text: String(m.image?.caption ?? "").slice(0, 1000), mediaId: String(m.image?.id ?? "") });
         else if (m.type === "audio") messages.push({ ...base, type: "voice", text: "" });
         else if (m.type === "reaction" || m.type === "system") continue; // a thumbs-up is not a question
+        else if (m.type === "sticker") messages.push({ ...base, type: "other", text: "", what: "sticker" });
+        else if (m.type === "location") {
+          const l = m.location ?? {};
+          const where = [l.name, l.address].filter(Boolean).join(", ");
+          messages.push({ ...base, type: "text", text: `[Shared a location${where ? `: ${where}` : ""} (${l.latitude}, ${l.longitude})]`.slice(0, 600) });
+        } else if (m.type === "contacts") {
+          const who = (m.contacts ?? []).map((k: any) => `${k.name?.formatted_name ?? ""} ${(k.phones ?? []).map((ph: any) => ph.phone).join(", ")}`.trim()).join("; ");
+          messages.push({ ...base, type: "text", text: `[Shared a contact: ${who || "no details"}]`.slice(0, 600) });
+        } else if (m.type === "document" && /^image\//.test(String(m.document?.mime_type ?? ""))) {
+          messages.push({ ...base, type: "image", text: String(m.document?.caption ?? "").slice(0, 1000), mediaId: String(m.document?.id ?? "") });
+        }
         else messages.push({ ...base, type: "other", text: "", what: String(m.type ?? "message") });
       }
       for (const s of v.statuses ?? []) {
-        if (s?.id && s?.status) statuses.push({ waMessageId: String(s.id), status: String(s.status) });
+        if (s?.id && s?.status) {
+          const e = s.errors?.[0];
+          statuses.push({ waMessageId: String(s.id), status: String(s.status), ...(e ? { error: String(e.error_data?.details || e.message || e.title || `code ${e.code}`).slice(0, 200) } : {}) });
+        }
       }
     }
   }

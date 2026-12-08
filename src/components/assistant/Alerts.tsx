@@ -41,6 +41,12 @@ export function useAlerts(pushKey: string) {
     const reg = await navigator.serviceWorker.getRegistration("/assistant");
     const sub = await reg?.pushManager.getSubscription();
     setStatus(sub && Notification.permission === "granted" ? "on" : "off");
+    // Tell the server again on every open: it may have dropped this phone, or the browser may have renewed it.
+    if (sub && Notification.permission === "granted") {
+      const json = sub.toJSON();
+      fetch("/api/admin/push", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ endpoint: sub.endpoint, p256dh: json.keys?.p256dh, auth: json.keys?.auth, level: store.get("zl-assistant-level") === "all" ? "all" : "important", device: deviceName() }) }).catch(() => {});
+    }
   }, []);
 
   useEffect(() => {

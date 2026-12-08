@@ -37,7 +37,13 @@ export async function GET(req: Request) {
     const [conversations, settings, messages] = await Promise.all([
       chat.listConversations(200), chat.getBotSettings(), open ? chat.listMessages(open, 300) : Promise.resolve([]),
     ]);
-    const side = open ? await sideInfo(conversations.find((c) => c.id === open)) : null;
+    const opened = open ? conversations.find((c) => c.id === open) : undefined;
+    // The chat on screen is read: clear its count here, so it never depends on a separate call succeeding.
+    if (opened?.unread) {
+      await chat.updateConversation(opened.id, { unread: 0 });
+      opened.unread = 0;
+    }
+    const side = opened ? await sideInfo(opened) : null;
     return Response.json({
       conversations, settings, messages, open, side,
       setup: { missing: waMissing(), ai: agentEnabled },

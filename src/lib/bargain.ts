@@ -1,7 +1,12 @@
 // Bargaining limits. Pure functions, shared by the dashboard and the WhatsApp assistant.
 import type { Product, SalesRules } from "./types";
 
-export const MAX_DISCOUNT_CAP = 50;
+/** The most the assistant may ever take off a piece, whatever else is set. */
+export const MAX_DISCOUNT_CAP = 20;
+/** Offers move in whole hundreds, the way a shopkeeper talks: ₹6,500, then ₹6,200, never ₹6,210. */
+const STEP = 100;
+const up = (n: number) => Math.ceil(n / STEP) * STEP;
+const near = (n: number) => Math.round(n / STEP) * STEP;
 
 export const emptyRules = (): SalesRules => ({ floorPrice: null, maxDiscountPct: null, salesNotes: "" });
 
@@ -12,7 +17,8 @@ export const emptyRules = (): SalesRules => ({ floorPrice: null, maxDiscountPct:
  */
 export function lowestPrice(price: number, rules: SalesRules, defaultPct: number): number {
   const pct = Math.min(MAX_DISCOUNT_CAP, Math.max(0, rules.maxDiscountPct ?? defaultPct));
-  const byPct = Math.ceil((price * (100 - pct)) / 100);
+  // Rounded up to a whole hundred, so the last price is a clean figure and never more than the cap off.
+  const byPct = Math.min(price, up((price * (100 - pct)) / 100));
   const floor = rules.floorPrice != null && rules.floorPrice > 0 ? Math.min(rules.floorPrice, price) : 0;
   return Math.max(byPct, floor);
 }
@@ -68,35 +74,38 @@ const OFFER_LIFE_MS = 48 * 60 * 60 * 1000;
 /** An earlier offer still stands for 48 hours; after that the piece is back at its listed price. */
 export const liveOffer = (o: Offer | undefined, now = Date.now()) => (o && now - new Date(o.at).getTime() < OFFER_LIFE_MS ? o : undefined);
 
-/** Round a rupee amount to a tidy figure (nearest ₹50) without ever going under `min`. */
-function tidy(n: number, min: number) {
-  const r = Math.round(n / 50) * 50;
-  return Math.max(min, r);
-}
+/** Offer ladder, as a share of the room between the listed and the lowest price. Four steps, then it holds. */
+const LADDER = [0.3, 0.55, 0.8, 1];
 
 /**
- * What may the assistant offer now?
+ * What may the assistant offer now? Every price it returns is a whole hundred (or the lowest price itself).
  * `lowest` comes from lowestPrice(). `prev` is the last offer made in this chat for this piece.
  * `ask` is a number the customer proposed, if any.
  */
 export function haggle(price: number, lowest: number, prev: Offer | undefined, ask?: number): Haggle {
   const floor = Math.min(price, Math.max(1, lowest));
   const room = price - floor;
-  const at = prev?.price ?? price;
+  const at = Math.min(price, prev?.price ?? price);
   const step = prev?.step ?? 0;
   if (room <= 0) return { decision: "fixed", price, step: 0 };
+  if (at <= floor) return { decision: "final", price: floor, step: LADDER.length };
 
-  // The customer named a price we can live with: take it, and never go lower than what they offered.
+  // The customer named a price we can live with.
   if (ask !== undefined && Number.isFinite(ask) && ask >= floor) {
-    const agreed = Math.min(at, Math.round(ask));
-    return { decision: "accept", price: agreed, step: Math.max(step, 1) };
+    const theirs = Math.round(ask);
+    // Close enough, or we have already moved twice: shake hands on their number.
+    if (theirs >= at - STEP || step >= 2) return { decision: "accept", price: Math.min(at, theirs), step: Math.max(step, 1) };
+    // Otherwise meet them partway, like a shopkeeper would, and let them come up a little.
+    const middle = Math.max(theirs + STEP, near((at + theirs) / 2));
+    if (middle >= at) return { decision: "accept", price: Math.min(at, theirs), step: Math.max(step, 1) };
+    return { decision: "offer", price: middle, step: step + 1 };
   }
-  if (step >= 3 || at <= floor) return { decision: "final", price: Math.max(floor, Math.min(at, price)), step: 3 };
 
-  // Give a little each time: about 40% of the room, then 75%, then the last price.
+  // No number from them, or one below what we can do: take the next step down the ladder.
+  if (step >= LADDER.length) return { decision: "final", price: Math.max(floor, at), step };
   const next = step + 1;
-  const share = next === 1 ? 0.4 : next === 2 ? 0.75 : 1;
-  let offer = next >= 3 || room < 150 ? floor : tidy(price - room * share, floor);
-  if (offer >= at) offer = floor; // rounding left no movement: go straight to the last price
-  return { decision: offer <= floor ? "final" : "offer", price: offer, step: offer <= floor ? 3 : next };
+  let offer = Math.max(floor, near(price - room * LADDER[step]));
+  if (offer >= at) offer = Math.max(floor, at - STEP);
+  if (offer - floor < STEP) offer = floor;
+  return { decision: offer <= floor ? "final" : "offer", price: offer, step: offer <= floor ? LADDER.length : next };
 }

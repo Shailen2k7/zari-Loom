@@ -150,6 +150,10 @@ type Ctx = {
   lastMedia?: string;
   /** When the last real message left, so bubbles are spaced like a person typing. */
   lastSentAt?: number;
+  /** The owner took the chat over mid-reply: stop at once, quietly. */
+  halted?: boolean;
+  /** The assistant's recent texts in this chat, so it never sends the same reply twice in other words. */
+  recent: string[];
 };
 
 const byCode = (c: Ctx, code: unknown) => c.products.find((p) => p.code === String(code ?? "").replace(/\D/g, ""));
@@ -161,6 +165,11 @@ const photoLink = (p: Product, i = 0) => shareImage(mediaSrc(p.media[i], 1200), 
 /** Send something through WhatsApp and keep a copy for the inbox. A failed send is recorded, never thrown. */
 async function send(c: Ctx, kind: ChatMessage["kind"], body: string, meta: Record<string, unknown>, go: () => Promise<string>) {
   let id = "", status = "sent";
+  // The owner may have stepped in while this reply was being written: never talk over them.
+  if (!c.convo.phone.startsWith("sim:")) {
+    const now = await chat.getConversation(c.convo.id).catch(() => null);
+    if (now && now.status !== "ai") { c.halted = true; return false; }
+  }
   await keepOrder(c, kind, body);
   try {
     id = await go();
@@ -315,7 +324,7 @@ async function priceCheck(c: Ctx, i: Record<string, unknown>) {
   }
   const guide = {
     fixed: "There is no room on this piece. Hold the listed price warmly and explain its value. Offer no discount.",
-    offer: `You may offer ${inr(h.price)} as a special price for this customer. Offer exactly this, and nothing lower in this message.`,
+    offer: `You may offer ${inr(h.price)} as a special price for this customer. Offer exactly this, and nothing lower in this message. Do not call it final, your last price or the lowest: there may be a little more room later, but never hint at that either.`,
     accept: `Agree to ${inr(h.price)} and move straight to taking the order.`,
     final: `${inr(h.price)} is the final price for this piece. Hold it kindly. If it is beyond their budget, suggest pieces within their budget.`,
   }[h.decision];
@@ -411,6 +420,10 @@ async function sendMessage(c: Ctx, i: Record<string, unknown>) {
   if (INTERNAL.test(text)) return { error: "Not sent: this reads like internal notes, not a message to the customer. Rewrite it speaking directly to them, with no mention of tools, rules, notes or \"the customer\"." };
   // The same sentence twice in a row is a slip, not a reply.
   if (c.lastSaid === text) return { error: "Not sent: you already sent exactly this." };
+  if (c.recent.some((r) => sameness(r, text) >= 0.75)) {
+    return { error: "Not sent: you said nearly the same thing a moment ago. Say something new and shorter, or call no tool if there is nothing to add." };
+  }
+  c.recent.push(text);
   c.lastSaid = text;
   // A blank line starts a new bubble, the way people text: greeting, then the point, then the question.
   const parts = text.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
@@ -463,7 +476,17 @@ async function toTurns(c: Ctx, history: ChatMessage[]): Promise<Turn[]> {
         const what = act === "buy" ? "wants to buy" : act === "photos" ? "wants more photos of" : "tapped a button on";
         push("user", [{ type: "text", text: `[Customer tapped "${m.body}": ${what} piece ${code}${p ? ` (${p.name})` : " (no longer available)"}]` }]);
       } else if (m.meta.unsupported) push("user", [{ type: "text", text: `[Customer sent a ${m.meta.unsupported}, which you cannot open. Ask them kindly to type their message.]` }]);
-      else push("user", [{ type: "text", text: m.body || "[empty message]" }]);
+      else {
+        // Swiped to reply to one of our messages: say which, so "this one" points at the right piece.
+        const quoted = typeof m.meta.replyTo === "string" ? history.find((x) => x.waMessageId && x.waMessageId === m.meta.replyTo) : undefined;
+        const q = quoted?.meta.code ? byCode(c, quoted.meta.code) : undefined;
+        const ref = quoted
+          ? quoted.meta.code
+            ? `[Replying to the ${quoted.kind === "card" ? "card" : "photo"} of piece ${String(quoted.meta.code)}${q ? ` (${q.name})` : " (no longer available)"}] `
+            : `[Replying to your message: "${quoted.body.slice(0, 120)}"] `
+          : "";
+        push("user", [{ type: "text", text: ref + (m.body || "[empty message]") }]);
+      }
     } else if (m.sender === "owner") push("assistant", [{ type: "text", text: `[The store owner replied personally]: ${m.body}` }]);
     else if (m.kind === "card") push("assistant", [{ type: "text", text: `[You sent the card for piece ${String(m.meta.code)}: ${m.body.split("\n")[0].replace(/\*/g, "")}]` }]);
     else if (m.kind === "image") push("assistant", [{ type: "text", text: `[You sent a photo of piece ${String(m.meta.code)}]` }]);
@@ -483,7 +506,22 @@ function situation(c: Ctx) {
     offers.length ? `Special prices already agreed in this chat: ${offers.join(", ")}.` : "No special prices agreed yet.",
     c.state.shown?.length ? `Cards already shown (newest last): ${c.state.shown.slice(-8).join(", ")}. Show something new unless they ask to see one again.` : "No cards shown yet.",
     c.state.orderId ? `An order was already created in this chat: ${c.state.orderId}.` : "",
+    c.state.optedOut ? "This customer wrote STOP. Answer only a real question about a piece or an order. If their message is not a question (ok, thanks, don't reply), call no tool at all: silence is the right answer." : "",
+    "If the customer's last message is only a goodbye or thanks after you already said goodbye, you may stay silent by calling no tool.",
   ].filter(Boolean).join("\n");
+}
+
+const CLOSER = /^\s*(ok+(ay)?|k|kk|okie|thanks?|thank\s*you|thx|ty|bye|good\s*night|gn|done|fine|sure|hmm+|acch?a|theek\s*hai|ठीक\s*है|धन्यवाद|शुक्रिया|👍|🙏|👌|😊|❤️)[\s.!,🙏👍😊❤️]*$/iu;
+const lastCustomerText = (history: ChatMessage[]) => [...history].reverse().find((m) => m.direction === "in")?.body ?? "";
+
+/** Rough sameness of two messages: share of words in common. Catches the same reply sent twice in other words. */
+function sameness(a: string, b: string) {
+  const words = (t: string) => new Set(t.toLowerCase().replace(/[*_~]/g, "").split(/[^\p{L}\p{N}₹]+/u).filter((w) => w.length > 2));
+  const x = words(a), y = words(b);
+  if (x.size < 4 || y.size < 4) return 0;
+  let common = 0;
+  for (const w of x) if (y.has(w)) common++;
+  return common / Math.min(x.size, y.size);
 }
 
 // ---------- one reply ----------
@@ -511,6 +549,8 @@ async function think(c: Ctx): Promise<ReplyResult> {
     // Plain text is never delivered: the customer only ever sees what goes through send_message, cards and photos.
     if (!calls.length) {
       if (c.delivered > 0) return { ok: true, usage };
+      // Choosing silence is right after "ok", "thanks" or "bye", and for a customer who wrote STOP.
+      if (c.state.optedOut || CLOSER.test(lastCustomerText(history))) return { ok: true, usage };
       if (nudged) return { ok: false, reason: "empty reply", usage };
       nudged = true;
       turns.push({ role: "assistant", content: res.content });
@@ -530,6 +570,7 @@ async function think(c: Ctx): Promise<ReplyResult> {
       }
       if (call.name === "send_message" && (out as { error?: string }).error) refused = true;
       results.push({ type: "tool_result", tool_use_id: call.id, content: JSON.stringify(out) });
+      if (c.halted) return { ok: true, usage };
       // WhatsApp refused a message: trying again in other words cannot help. Stop and tell the owner why.
       if (c.sendError) return { ok: false, reason: c.sendError, usage };
     }
@@ -557,6 +598,9 @@ function tidyReply(text: string) {
  * Answer the customer's latest messages in this chat. Safe to call for every incoming message:
  * a lock makes sure there is one reply at a time, and messages that arrive while it is writing are answered next.
  */
+/** Add a reason to what the owner must do, keeping anything already waiting (a payment to collect matters most). */
+const addFlag = (was: string, add: string) => (!was ? add : was.includes(add) ? was : `${was} · ${add}`);
+
 export async function respond(conversationId: string, transport: Transport, opts: { waitMs?: number } = {}): Promise<ReplyResult> {
   if (!agentEnabled) return { ok: false, reason: "ANTHROPIC_API_KEY is not set." };
   // A short pause lets a burst of messages ("hi" / "red saree" / "under 8000") arrive, so they get one answer.
@@ -565,6 +609,7 @@ export async function respond(conversationId: string, transport: Transport, opts
   for (let i = 0; i < 8 && !(got = await chat.takeReplyLock(conversationId)); i++) await new Promise((r) => setTimeout(r, 2500));
   if (!got) return { ok: false, reason: "busy" };
   let result: ReplyResult = { ok: false, reason: "nothing to answer" };
+  let answered = "";
   try {
     for (let round = 0; round < 3; round++) {
       const convo = await chat.getConversation(conversationId);
@@ -574,26 +619,32 @@ export async function respond(conversationId: string, transport: Transport, opts
       const history = await chat.listMessages(conversationId, 12);
       const real = history.filter((m) => m.kind !== "note");
       const last = real[real.length - 1];
-      if (!last || last.direction !== "in") break; // everything is answered
-      await transport.seen(last.waMessageId);
+      const newestIn = [...real].reverse().find((m) => m.direction === "in");
+      // First round: answer if the customer spoke last. Later rounds: answer anything that arrived while we were replying,
+      // even though our own bubbles were saved after it.
+      if (!newestIn || (round === 0 ? last?.direction !== "in" : newestIn.id === answered)) break;
+      answered = newestIn.id;
+      await transport.seen(newestIn.waMessageId);
       const [all, rules, defaultPct] = await Promise.all([store.listProducts(), store.listSalesRules(), store.getDefaultDiscount()]);
-      const ctx: Ctx = { convo, transport, products: sellable(all, rules), rules, defaultPct, state: convo.state ?? {}, stopped: false, delivered: 0 };
+      const ctx: Ctx = { convo, transport, products: sellable(all, rules), rules, defaultPct, state: convo.state ?? {}, stopped: false, delivered: 0,
+        recent: real.filter((m) => m.sender === "ai" && m.kind === "text").slice(-6).map((m) => m.body) };
       result = await think(ctx);
       if (!result.ok) {
         const failedSend = Boolean(ctx.sendError);
         await note(ctx, failedSend
           ? `The assistant's reply was not delivered: ${ctx.sendError}. Fix that, then press Hand back or reply yourself.`
           : `The assistant could not reply (${result.reason ?? "unknown"}). Please answer this customer yourself.`);
-        await chat.updateConversation(conversationId, { needsOwner: failedSend ? `Reply not delivered: ${ctx.sendError}` : "Assistant could not reply" });
+        await chat.updateConversation(conversationId, { needsOwner: addFlag(ctx.convo.needsOwner, failedSend ? `Reply not delivered: ${ctx.sendError}` : "Assistant could not reply") });
         break;
       }
-      if (ctx.stopped) break;
+      if (ctx.stopped || ctx.halted) break;
     }
   } catch (e) {
     console.error("Assistant failed:", e);
     const msg = e instanceof Anthropic.APIError ? `AI service error ${e.status}` : "unexpected error";
     await chat.addMessage({ conversationId, direction: "out", sender: "system", kind: "note", body: `The assistant could not reply (${msg}). Please answer this customer yourself.` }).catch(() => {});
-    await chat.updateConversation(conversationId, { needsOwner: "Assistant could not reply" }).catch(() => {});
+    const was = (await chat.getConversation(conversationId).catch(() => null))?.needsOwner ?? "";
+    await chat.updateConversation(conversationId, { needsOwner: addFlag(was, "Assistant could not reply") }).catch(() => {});
     result = { ok: false, reason: msg };
   } finally {
     await chat.releaseReplyLock(conversationId).catch(() => {});

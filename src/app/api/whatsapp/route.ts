@@ -31,25 +31,33 @@ async function save(m: Inbound): Promise<{ id: string; reply: boolean } | null> 
     meta: {
       ...(m.buttonId ? { buttonId: m.buttonId } : {}),
       ...(m.mediaId ? { mediaId: m.mediaId } : {}),
+      ...(m.replyTo ? { replyTo: m.replyTo } : {}),
       ...(m.type === "voice" ? { unsupported: "voice note" } : m.type === "other" ? { unsupported: m.what } : {}),
     },
   });
-  if (!row) return null; // Meta delivered this message a second time
+  // Meta sent this message again, usually because an earlier try failed half way. Answer it if nobody has yet:
+  // respond() itself does nothing when the chat is already answered.
+  if (!row) return { id: convo.id, reply: m.type !== "other" && chat.botMayReply(await chat.getBotSettings(), convo.phone, convo.status) };
   if (m.type === "text" && STOP.test(m.text)) {
     await unsubscribeContact(m.phone);
+    // Remember it in the chat too: the assistant then answers only real questions, never a bare "ok".
+    await chat.patchState(convo.id, (st) => ({ ...st, optedOut: true }));
     const text = "Done. You will not get offers or updates from us on WhatsApp. If you ever need us, just send a message here.";
     const id = await whatsapp.text(m.phone, text).catch(() => "");
     await chat.addMessage({ conversationId: convo.id, direction: "out", sender: "system", kind: "text", body: text, waMessageId: id || undefined, status: id ? "sent" : "failed" });
     return { id: convo.id, reply: false };
   }
+  // A sticker is a smile, not a question: no reply and no buzz.
+  if (m.type === "other" && m.what === "sticker") return { id: convo.id, reply: false };
   const settings = await chat.getBotSettings();
   const reply = chat.botMayReply(settings, convo.phone, convo.status);
   // The owner's phone buzzes at once when nobody else will answer; when the assistant is answering, only if they asked for every message.
-  await notifyOwner({
+  // The buzz goes out after Meta has its answer, so a slow phone never delays the webhook.
+  after(() => notifyOwner({
     kind: reply ? "chat" : "direct", tag: convo.id, url: `/assistant?c=${convo.id}`,
     title: convo.name || m.name || `+${m.phone}`,
     body: (row.kind === "image" ? `📷 ${row.body || "Photo"}` : row.body).slice(0, 160),
-  });
+  }).catch(() => {}));
   return { id: convo.id, reply };
 }
 
@@ -65,7 +73,15 @@ export async function POST(req: Request) {
   const { messages, statuses } = parseWebhook(body);
   const toAnswer = new Set<string>();
   try {
-    for (const s of statuses) await chat.setMessageStatus(s.waMessageId, s.status);
+    for (const s of statuses) {
+      if (s.status === "failed") {
+        // Accepted, then not delivered: the customer got nothing, so the owner must know.
+        const why = s.error || "WhatsApp could not deliver it";
+        const convoId = await chat.markFailed(s.waMessageId, why);
+        const c = convoId ? await chat.getConversation(convoId) : null;
+        if (c) await chat.updateConversation(c.id, { needsOwner: c.needsOwner.includes("Not delivered") ? c.needsOwner : [c.needsOwner, `Not delivered: ${why}`].filter(Boolean).join(" · ") });
+      } else await chat.setMessageStatus(s.waMessageId, s.status);
+    }
     for (const m of messages) {
       const r = await save(m);
       if (r?.reply) toAnswer.add(r.id);

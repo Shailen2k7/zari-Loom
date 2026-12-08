@@ -181,6 +181,22 @@ export async function messageStatus(waMessageId: string): Promise<string> {
   return readDb().chatMessages?.find((x) => x.waMessageId === waMessageId)?.status ?? "";
 }
 
+/** WhatsApp accepted a message and later could not deliver it. Saves why, and returns the chat it belongs to. */
+export async function markFailed(waMessageId: string, error: string): Promise<string | null> {
+  if (usingSupabase) {
+    const r = check(await sb().from("messages").select("id, meta, conversation_id").eq("wa_message_id", waMessageId).maybeSingle()) as { id: string; meta: Record<string, unknown>; conversation_id: string } | null;
+    if (!r) return null;
+    check(await sb().from("messages").update({ status: "failed", meta: { ...(r.meta ?? {}), error } }).eq("id", r.id));
+    return r.conversation_id;
+  }
+  const db = readDb();
+  const m = db.chatMessages?.find((x) => x.waMessageId === waMessageId);
+  if (!m) return null;
+  m.status = "failed"; m.meta = { ...m.meta, error };
+  writeDb(db);
+  return m.conversationId;
+}
+
 /** Delivery ticks from WhatsApp. Never moves a status backwards (read stays read). */
 export async function setMessageStatus(waMessageId: string, status: string) {
   const rank: Record<string, number> = { "": 0, sent: 1, delivered: 2, read: 3, failed: 4 };

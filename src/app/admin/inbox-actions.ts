@@ -32,7 +32,9 @@ export async function ownerReply(conversationId: string, text: string): Promise<
     }
     const id = await whatsapp.text(c.phone, body);
     await chat.addMessage({ conversationId: c.id, direction: "out", sender: "owner", kind: "text", body, waMessageId: id || undefined, status: "sent" });
-    await chat.updateConversation(c.id, { status: "human", unread: 0, needsOwner: "" });
+    // Replying deals with most flags, but a payment still to collect stays until you press Done.
+    const keep = c.needsOwner.split(" · ").filter((f) => /^Send payment details/i.test(f)).join(" · ");
+    await chat.updateConversation(c.id, { status: "human", unread: 0, needsOwner: keep });
     await audit(who, "chat.owner_reply", c.phone);
     return { ok: true };
   } catch (e) {
