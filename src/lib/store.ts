@@ -7,6 +7,7 @@ import "server-only";
 import fs from "node:fs";
 import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { revalidateTag } from "next/cache";
 import { seedProducts, weavers as seedWeavers } from "@/data/catalog";
 import { DEFAULT_MAX_DISCOUNT_PCT } from "@/config/site";
 import { emptyRules } from "./bargain";
@@ -123,6 +124,13 @@ function toContact(r: any): Contact {
   return { phone: r.phone, name: r.name ?? "", society: r.society ?? "", optInAt: r.opt_in_at,
     optInSource: r.opt_in_source ?? "", consentText: r.consent_text ?? "", unsubscribedAt: r.unsubscribed_at };
 }
+/** Tag on the shoppers' cached piece list (shop-cache.ts). */
+export const SHOP_TAG = "shop-products";
+/** Throw away the shoppers' cached piece list after any change to pieces or stock. Outside a request it does nothing; the one-minute expiry covers it. */
+function refreshShop() {
+  try { revalidateTag(SHOP_TAG); } catch { /* not in a request */ }
+}
+
 export function check<T>(res: { data: T; error: { message: string } | null }): T {
   if (res.error) throw new Error("Database error: " + res.error.message);
   return res.data;
@@ -157,7 +165,7 @@ export type ProductPatch = Partial<Pick<Product,
   "name" | "price" | "stock" | "status" | "silkMark" | "description" | "weave" | "colour" | "featured"
   | "category" | "colourHex" | "colourFamily" | "occasion" | "onModel" | "details">>;
 
-export async function updateProduct(code: string, patch: ProductPatch) {
+async function updateProductRaw(code: string, patch: ProductPatch) {
   if (usingSupabase) {
     const m: Record<string, unknown> = {};
     if (patch.name !== undefined) m.name = patch.name;
@@ -225,7 +233,7 @@ export async function nextProductCode(): Promise<string> {
  * so several photos uploaded at once never collide: the file store does it in one synchronous step,
  * and Postgres retries when another upload took the same code a moment earlier (unique constraint).
  */
-export async function createProduct(p: Omit<Product, "code">): Promise<string> {
+async function createProductRaw(p: Omit<Product, "code">): Promise<string> {
   if (usingSupabase) {
     for (let attempt = 0; attempt < 6; attempt++) {
       const code = await nextProductCode();
@@ -254,7 +262,7 @@ export async function createProduct(p: Omit<Product, "code">): Promise<string> {
 }
 
 /** Add one more photo to an existing piece. */
-export async function addProductMedia(code: string, m: Media) {
+async function addProductMediaRaw(code: string, m: Media) {
   if (usingSupabase) {
     const row = check(await sb().from("products").select("id, product_media(sort)").eq("code", code).single()) as
       { id: string; product_media: { sort: number }[] };
@@ -270,7 +278,7 @@ export async function addProductMedia(code: string, m: Media) {
 }
 
 /** Set a piece's photos to exactly this list, in this order (first one is the cover). Photos left out are removed from the piece. */
-export async function setProductMedia(code: string, media: Media[]) {
+async function setProductMediaRaw(code: string, media: Media[]) {
   if (usingSupabase) {
     const row = check(await sb().from("products").select("id, product_media(id, url)").eq("code", code).single()) as
       { id: string; product_media: { id: string; url: string }[] };
@@ -301,7 +309,7 @@ export async function productInOrders(code: string): Promise<boolean> {
 }
 
 /** Permanently remove a piece, its photo rows and its uploaded photo files. */
-export async function deleteProduct(code: string) {
+async function deleteProductRaw(code: string) {
   if (usingSupabase) {
     const row = check(await sb().from("products").select("id, product_media(url, variants)").eq("code", code).maybeSingle()) as
       { id: string; product_media: { url: string; variants: number[] }[] } | null;
@@ -425,7 +433,7 @@ export async function setDefaultDiscount(pct: number) {
 }
 
 /** Take stock for an order. Returns false (and takes nothing) if any piece is short. */
-export async function takeStock(items: { code: string; qty: number }[]): Promise<boolean> {
+async function takeStockRaw(items: { code: string; qty: number }[]): Promise<boolean> {
   if (usingSupabase) {
     const taken: { code: string; qty: number }[] = [];
     for (const it of items) {
@@ -611,4 +619,24 @@ export async function listAudit(): Promise<AuditEntry[]> {
     return rows.map((r) => ({ at: r.created_at, actor: r.actor, action: r.action, detail: r.detail }));
   }
   return readDb().audit.slice(0, 100);
+}
+
+// ---------- writes that change what shoppers see: each one refreshes the shop's cached piece list ----------
+export async function updateProduct(code: string, patch: ProductPatch) {
+  try { return await updateProductRaw(code, patch); } finally { refreshShop(); }
+}
+export async function createProduct(p: Omit<Product, "code">): Promise<string> {
+  try { return await createProductRaw(p); } finally { refreshShop(); }
+}
+export async function addProductMedia(code: string, m: Media) {
+  try { return await addProductMediaRaw(code, m); } finally { refreshShop(); }
+}
+export async function setProductMedia(code: string, media: Media[]) {
+  try { return await setProductMediaRaw(code, media); } finally { refreshShop(); }
+}
+export async function deleteProduct(code: string) {
+  try { return await deleteProductRaw(code); } finally { refreshShop(); }
+}
+export async function takeStock(items: { code: string; qty: number }[]): Promise<boolean> {
+  try { return await takeStockRaw(items); } finally { refreshShop(); }
 }

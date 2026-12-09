@@ -7,14 +7,18 @@ import { ProductCard } from "@/components/ProductCard";
 import { WishButton } from "@/components/WishButton";
 import { categories, delivery, site } from "@/config/site";
 import { inr, mediaSrc, stockLabel } from "@/lib/format";
-import { getProduct, listProducts, listWeavers } from "@/lib/store";
+import { shopProduct, shopProducts, shopWeavers } from "@/lib/shop-cache";
 import { codeFromParam, shareImage, JsonLd, productDescription, productHref, productJsonLd, productTitle } from "@/lib/seo";
 
 export const revalidate = 60;
+// Every live piece is built ahead and served from the cache; a piece added later is built on its first visit, then cached.
+export async function generateStaticParams() {
+  return (await shopProducts()).map((p) => ({ code: productHref(p).slice("/product/".length) }));
+}
 type Props = { params: Promise<{ code: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const p = await getProduct(codeFromParam((await params).code));
+  const p = await shopProduct(codeFromParam((await params).code));
   if (!p) return { title: "Not found", robots: { index: false } };
   const title = productTitle(p);
   const description = productDescription(p).slice(0, 158);
@@ -31,11 +35,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ProductPage({ params }: Props) {
   const { code: param } = await params;
-  const p = await getProduct(codeFromParam(param));
+  const p = await shopProduct(codeFromParam(param));
   if (!p || p.status === "draft") notFound();
   // One canonical URL per piece: /product/1041-rani-arch-saree
   if (decodeURIComponent(param) !== productHref(p).slice("/product/".length)) permanentRedirect(productHref(p));
-  const [all, weavers] = await Promise.all([listProducts(), listWeavers()]);
+  const [all, weavers] = await Promise.all([shopProducts(), shopWeavers()]);
   const weaver = weavers.find((w) => w.id === p.weaverId);
   const cat = categories.find((c) => c.slug === p.category);
   const pairs = [

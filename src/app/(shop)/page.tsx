@@ -6,7 +6,7 @@ import { HeroLooks, type Look } from "@/components/HeroLooks";
 import { Photo } from "@/components/Photo";
 import { occasions, site } from "@/config/site";
 import { cardMedia, inr, stockLabel, waLink } from "@/lib/format";
-import { listProducts } from "@/lib/store";
+import { shopProducts } from "@/lib/shop-cache";
 import type { Product } from "@/lib/types";
 import { homeJsonLd, JsonLd } from "@/lib/seo";
 
@@ -61,7 +61,7 @@ function Rail({ items, light = false, caption = true }: { items: Product[]; ligh
 }
 
 export default async function HomePage() {
-  const everything = await listProducts();
+  const everything = await shopProducts();
   // Pieces worn by a model lead; mannequin and flat shots follow, so the homepage is never empty while the shop has stock.
   // Within each, newest first, so a piece added from the dashboard shows at the front of every row.
   const all = [...everything].sort((a, b) => Number(Boolean(b.onModel)) - Number(Boolean(a.onModel)) || Number(b.code) - Number(a.code));

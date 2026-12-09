@@ -4,7 +4,7 @@ import { Filters, type FilterValues } from "@/components/Filters";
 import { ProductCard } from "@/components/ProductCard";
 import { categories, occasions, priceBands } from "@/config/site";
 import { gridShape } from "@/lib/format";
-import { listProducts } from "@/lib/store";
+import { shopProducts } from "@/lib/shop-cache";
 import { absolute, breadcrumbs, categorySeo, JsonLd, productHref } from "@/lib/seo";
 
 export const revalidate = 60;
@@ -36,7 +36,7 @@ export default async function CollectionPage({ searchParams }: SP) {
     category: sp.category ?? "", weave: sp.weave ?? "", price: sp.price ?? "", colour: sp.colour ?? "",
     occasion: sp.occasion ?? "", silk: sp.silk ?? "", sort: sp.sort ?? "", q: (sp.q ?? "").trim().slice(0, 60),
   };
-  const all = await listProducts();
+  const all = await shopProducts();
   const weaves = [...new Set(all.map((p) => p.weave))].sort();
   const band = priceBands.find((b) => b.slug === v.price);
   const q = v.q.toLowerCase();

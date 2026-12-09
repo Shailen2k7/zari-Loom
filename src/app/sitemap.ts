@@ -1,14 +1,14 @@
 import type { MetadataRoute } from "next";
 import { categories, occasions } from "@/config/site";
 import { absolute, productHref } from "@/lib/seo";
-import { listProducts } from "@/lib/store";
+import { shopProducts } from "@/lib/shop-cache";
 import { mediaSrc } from "@/lib/format";
 
 export const revalidate = 3600;
 
 // Every live piece, with its photos, so Google Images can index them too.
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const products = await listProducts();
+  const products = await shopProducts();
   const now = new Date();
   return [
     { url: absolute("/"), lastModified: now, changeFrequency: "daily", priority: 1 },
