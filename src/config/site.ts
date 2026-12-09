@@ -42,7 +42,7 @@ export const categories = [
 ] as const;
 
 export const occasions = [
-  { slug: "bride", label: "The Bride", blurb: "Reds, rani pinks and heavy zari" },
+  { slug: "bride", label: "The Bride", blurb: "Reds, hot pinks and heavy zari" },
   { slug: "mother-of-the-bride", label: "Mother of the Bride", blurb: "Deep jewel tones, quiet grandeur" },
   { slug: "festive", label: "Festive", blurb: "Pooja mornings to Diwali nights" },
   { slug: "gifts", label: "Gifts under ₹5,000", blurb: "Pieces that travel well" },

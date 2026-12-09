@@ -35,7 +35,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       </ol>
       <div className="mt-8 rounded-xl bg-white p-6 sm:p-10">
         <span className="grid h-14 w-14 place-items-center rounded-full bg-tint text-peacock"><Check width={28} height={28} /></span>
-        <h1 className="display mt-5 text-5xl sm:text-6xl">
+        <h1 className="display mt-5 text-[2rem] leading-tight sm:text-[2.5rem]">
           {order.status === "pending_payment" ? "Almost there" : <>Thank you, <em className="font-normal text-peacock">{order.customerName.split(" ")[0]}</em></>}
         </h1>
         <p className="mt-4 text-muted">

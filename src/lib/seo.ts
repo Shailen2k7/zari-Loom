@@ -160,7 +160,7 @@ export const categorySeo: Record<string, { title: string; h1: string; descriptio
   saree: {
     title: "Banarasi Sarees Online · Zari Buti, Kalga & Bridal Sarees",
     h1: "Banarasi sarees",
-    description: "Shop Banarasi sarees woven in Varanasi: zari buti, kalga borders and bridal reds, each shown on a model. Shipping across India.",
+    description: "Shop Banarasi sarees woven in Varanasi: gold zari motifs, paisley borders and bridal reds, each photographed in full. Shipping across India.",
   },
   anarkali: {
     title: "Banarasi Anarkali Gowns Online · Peacock Zari Anarkalis",
@@ -175,7 +175,7 @@ export const categorySeo: Record<string, { title: string; h1: string; descriptio
   suit_fabric: {
     title: "Banarasi Suit Fabric Online · Unstitched Dress Material",
     h1: "Banarasi suit fabric",
-    description: "Unstitched Banarasi suit fabric with woven zari buti and borders. Take it to your own tailor. Delivery across India.",
+    description: "Unstitched Banarasi suit fabric with woven zari motifs and borders. Take it to your own tailor. Delivery across India.",
   },
   dupatta: {
     title: "Banarasi Dupattas Online · Zari Border Dupattas",

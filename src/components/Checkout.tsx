@@ -134,7 +134,7 @@ export function Checkout({ payments }: { payments: "razorpay" | "test" | "off" }
   if (!bag.length) {
     return (
       <div className="mx-auto max-w-md py-20 text-center">
-        <h1 className="display text-5xl">Your bag is empty</h1>
+        <h1 className="display text-[2rem] leading-tight sm:text-[2.5rem]">Your bag is empty</h1>
         <p className="mt-4 text-muted">Most pieces are one of one. Find yours before someone else does.</p>
         <Link href="/collection" className="btn btn-primary mt-7">Browse the collection</Link>
       </div>
@@ -181,7 +181,7 @@ export function Checkout({ payments }: { payments: "razorpay" | "test" | "off" }
           </li>
         ))}
       </ol>
-      <h1 className="display mt-6 text-5xl sm:text-6xl">{["Your bag", "Your details", "Payment"][step]}</h1>
+      <h1 className="display mt-6 text-[2rem] leading-tight sm:text-[2.5rem]">{["Your bag", "Your details", "Payment"][step]}</h1>
       {error && <p role="alert" className="mt-5 rounded-lg bg-rose/10 px-4 py-3 text-sm font-medium text-rose">{error}</p>}
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[1.5fr_1fr] lg:gap-12">

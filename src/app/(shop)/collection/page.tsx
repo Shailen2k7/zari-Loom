@@ -74,7 +74,7 @@ export default async function CollectionPage({ searchParams }: SP) {
       <nav aria-label="Breadcrumb" className="text-sm text-muted">
         <Link href="/" className="hover:text-peacock">Home</Link> <span aria-hidden>/</span> <span className="text-ink">{title}</span>
       </nav>
-      <h1 className="display mt-3 text-5xl sm:text-6xl">{title}</h1>
+      <h1 className="display mt-3 text-[2.25rem] leading-tight sm:text-5xl">{title}</h1>
       <p className="mt-3 max-w-2xl text-muted">{seo ? `${seo.description.split(". ").slice(0, 2).join(". ").replace(/\.$/, "")}.` : "Every piece shown in full, exactly as it is. Most are one of one, so when it is gone, it is gone."}</p>
       <div className="mt-8"><Filters key={JSON.stringify(v)} values={v} weaves={weaves} count={items.length} /></div>
 
@@ -82,7 +82,7 @@ export default async function CollectionPage({ searchParams }: SP) {
         <div className={`product-grid mt-10 ${gridShape(items)}`}>{items.map((p, i) => <ProductCard key={p.code} p={p} priority={i < 2} />)}</div>
       ) : (
         <div className="mx-auto mt-16 max-w-md pb-10 text-center">
-          <h2 className="display text-3xl">Nothing matches just yet</h2>
+          <h2 className="display text-2xl">Nothing matches just yet</h2>
           <p className="mt-3 text-muted">
             {v.silk === "1"
               ? "No piece in this drop carries a Silk Mark label. Clear that filter to see everything."

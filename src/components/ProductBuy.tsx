@@ -44,7 +44,7 @@ export function ProductBuy({ p }: { p: Slim }) {
 
   return (
     <div>
-      <p className="display text-[2.6rem] leading-none">
+      <p className="display text-[1.875rem] leading-none">
         {inr(price)} <span className="font-sans text-sm font-normal text-muted">incl. all taxes</span>
       </p>
 

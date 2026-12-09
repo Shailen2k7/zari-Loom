@@ -52,7 +52,7 @@ export interface Product {
 export interface SellDetails {
   zari?: string;        // e.g. "Gold zari", "Silver and copper zari"
   motif?: string;       // e.g. "Butidar", "Jangla", "Shikargah"
-  border?: string;      // e.g. "Broad kalga border"
+  border?: string;      // e.g. "Broad paisley border"
   pallu?: string;       // e.g. "Heavy pallu with peacock motifs"
   bestFor?: string[];   // slugs from config bestFor
   styling?: string;     // draping and jewellery tips

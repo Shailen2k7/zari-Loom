@@ -86,7 +86,7 @@ export default async function HomePage() {
     { label: "Dupattas", href: "/collection?category=dupatta", p: dupattas[0], n: dupattas.length },
   ].filter((t) => t.p).slice(0, 3);
 
-  const words = ["Zari buti", "Kalga border", "Peacock zari", "Jangla jaal", "Paisley pallu", "Woven in Varanasi"];
+  const words = ["Gold zari motifs", "Paisley borders", "Peacock weaves", "Floral grids", "Rich pallus", "Woven in Varanasi"];
 
   return (
     <>
@@ -110,7 +110,7 @@ export default async function HomePage() {
           </div>
           <div className="rise self-center xl:order-1 xl:max-w-xl">
             <Kicker>{site.currentDrop.label} · Live now</Kicker>
-            <h1 className="display mt-3 text-[2.15rem] leading-[1.05] sm:text-6xl xl:mt-6 xl:text-[3.25rem] 2xl:text-[3.5rem]">
+            <h1 className="display mt-3 text-[1.875rem] leading-[1.1] sm:text-5xl xl:mt-6 xl:text-[2.75rem] 2xl:text-[3rem]">
               Woven in Banaras.
               <em className="block text-peacock">Worn for a lifetime.</em>
             </h1>
@@ -146,7 +146,7 @@ export default async function HomePage() {
       {tiles.length > 0 && <section className="wrap py-12 md:py-16">
         <div className="text-center">
           <Kicker center>The house of Banaras</Kicker>
-          <h2 className="display mt-3 text-[2rem] leading-tight sm:text-[2.75rem] lg:text-5xl">{tiles.length === 3 ? "Three ways" : tiles.length === 2 ? "Two ways" : "A way"} to <em className="text-peacock">wear the weave</em></h2>
+          <h2 className="display mt-3 text-[1.625rem] leading-[1.15] sm:text-[2.125rem] lg:text-[2.5rem]">{tiles.length === 3 ? "Three ways" : tiles.length === 2 ? "Two ways" : "A way"} to <em className="text-peacock">wear the weave</em></h2>
         </div>
         <div className="no-scrollbar -mx-4 mt-8 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-5 sm:overflow-visible sm:px-0 lg:gap-8">
           {tiles.map((t) => (
@@ -155,7 +155,7 @@ export default async function HomePage() {
                 <Photo fit m={t.p!.media[0]} alt={`${t.label}: ${t.p!.name}`} want={800}
                   sizes="(min-width: 640px) 31vw, 92vw" className="!rounded-none" />
                 <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 via-black/25 to-transparent px-5 pb-5 pt-20 text-cream">
-                  <span className="display block text-3xl lg:text-4xl">{t.label}</span>
+                  <span className="display block text-2xl lg:text-[1.75rem]">{t.label}</span>
                   <span className="label mt-2 inline-flex items-center gap-2 text-xs text-cream/85">{t.n} {t.n === 1 ? "piece" : "pieces"} <Arrow width={14} height={14} /></span>
                 </span>
               </span>
@@ -170,7 +170,7 @@ export default async function HomePage() {
           <div className="mb-8 flex flex-wrap items-end justify-between gap-5">
             <div>
               <Kicker>This week&apos;s drop</Kicker>
-              <h2 className="display mt-3 text-[2rem] leading-tight sm:text-[2.75rem] lg:text-5xl">Fresh off <em className="text-peacock">the loom</em></h2>
+              <h2 className="display mt-3 text-[1.625rem] leading-[1.15] sm:text-[2.125rem] lg:text-[2.5rem]">Fresh off <em className="text-peacock">the loom</em></h2>
             </div>
             <Link href="/collection" className="label inline-flex min-h-11 items-center gap-2 text-peacock underline-offset-8 hover:underline">
               View the full collection <Arrow width={15} height={15} />
@@ -198,9 +198,9 @@ export default async function HomePage() {
             </div>
             <div>
               <Kicker>The saree edit</Kicker>
-              <h2 className="display mt-3 text-[2rem] leading-tight sm:text-[2.75rem] lg:text-5xl">Six yards of <em className="text-peacock">quiet grandeur</em></h2>
+              <h2 className="display mt-3 text-[1.625rem] leading-[1.15] sm:text-[2.125rem] lg:text-[2.5rem]">Six yards of <em className="text-peacock">quiet grandeur</em></h2>
               <p className="mt-4 max-w-lg text-[1.0625rem] leading-relaxed text-muted">
-                Zari buti scattered like stars, a broad woven border, and a pallu that does the talking. Every saree is photographed in full, so you can see the border, body and pallu before it arrives.
+                Small zari motifs scattered like stars, a broad woven border, and a pallu that does the talking. Every saree is photographed in full, so you can see the border, body and pallu before it arrives.
               </p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <Link href="/collection?category=saree" className="btn btn-primary">Shop {sarees.length} sarees</Link>
@@ -220,7 +220,7 @@ export default async function HomePage() {
           <div className="wrap flex flex-wrap items-end justify-between gap-6">
             <div className="max-w-3xl">
               <Kicker light>The Anarkali salon</Kicker>
-              <h2 className="display mt-3 text-[2rem] leading-tight sm:text-[2.75rem] lg:text-5xl">The peacock, <em className="text-marigold">in full flare</em></h2>
+              <h2 className="display mt-3 text-[1.625rem] leading-[1.15] sm:text-[2.125rem] lg:text-[2.5rem]">The peacock, <em className="text-marigold">in full flare</em></h2>
               <p className="mt-4 max-w-xl leading-relaxed text-cream/75">Floor-length flare, woven zari and rich colour. Sold as unstitched fabric.</p>
             </div>
             <Link href="/collection?category=anarkali" className="btn btn-ghost-light">See all Anarkalis</Link>
@@ -235,7 +235,7 @@ export default async function HomePage() {
           <div className="wrap flex flex-wrap items-end justify-between gap-6">
             <div className="max-w-3xl">
               <Kicker>The suit edit</Kicker>
-              <h2 className="display mt-3 text-[2rem] leading-tight sm:text-[2.75rem] lg:text-5xl">The full set, <em className="text-peacock">head to toe</em></h2>
+              <h2 className="display mt-3 text-[1.625rem] leading-[1.15] sm:text-[2.125rem] lg:text-[2.5rem]">The full set, <em className="text-peacock">head to toe</em></h2>
               <p className="mt-4 max-w-xl leading-relaxed text-muted">Kurta fabric, bottom and dupatta, matched for you. Sold unstitched, photographed in full.</p>
             </div>
             <Link href="/collection?category=suit_set" className="btn btn-ghost">Shop suit sets</Link>
@@ -249,7 +249,7 @@ export default async function HomePage() {
       {all.length > 0 && <section className="wrap py-12 md:py-16">
         <div className="text-center">
           <Kicker center>Shop by occasion</Kicker>
-          <h2 className="display mt-3 text-[2rem] leading-tight sm:text-[2.75rem] lg:text-5xl">Dressed for <em className="text-peacock">the day that matters</em></h2>
+          <h2 className="display mt-3 text-[1.625rem] leading-[1.15] sm:text-[2.125rem] lg:text-[2.5rem]">Dressed for <em className="text-peacock">the day that matters</em></h2>
         </div>
         <div className="product-grid mt-8">
           {occasions.map((o) => {
@@ -257,7 +257,7 @@ export default async function HomePage() {
             return (
               <Link key={o.slug} href={`/collection?occasion=${o.slug}`} className="group block">
                 <span className="cell block overflow-hidden">{p && <Photo fit m={cardMedia(p)} alt={`${o.label}: ${p.name}`} want={480} sizes="(min-width: 1100px) 290px, (min-width: 768px) 31vw, 46vw" />}</span>
-                <span className="display mt-4 block text-2xl italic group-hover:text-peacock sm:text-[1.75rem]">{o.label}</span>
+                <span className="display mt-4 block text-xl italic group-hover:text-peacock sm:text-[1.375rem]">{o.label}</span>
                 <span className="mt-1 block text-sm text-muted">{o.blurb}</span>
               </Link>
             );
@@ -270,7 +270,7 @@ export default async function HomePage() {
         <div className="wrap grid items-center gap-10 py-12 md:py-16 lg:grid-cols-[minmax(0,540px)_400px] lg:justify-center lg:gap-24">
           <div>
             <Kicker light>Your personal stylist</Kicker>
-            <h2 className="display mt-3 text-[2rem] leading-tight sm:text-[2.75rem] lg:text-5xl">Shop the way you <em className="text-marigold">already chat</em></h2>
+            <h2 className="display mt-3 text-[1.625rem] leading-[1.15] sm:text-[2.125rem] lg:text-[2.5rem]">Shop the way you <em className="text-marigold">already chat</em></h2>
             <p className="mt-4 max-w-md leading-relaxed text-cream/85">
               Tell us the occasion and your budget, in Hindi or English. We send matching pieces with full photos and help you order right there in the chat.
             </p>

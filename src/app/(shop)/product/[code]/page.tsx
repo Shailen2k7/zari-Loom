@@ -62,7 +62,7 @@ export default async function ProductPage({ params }: Props) {
         <div className="lg:sticky lg:top-28 lg:self-start">
           <p className="label text-amber">{cat?.singular} · Code {p.code} · {site.currentDrop.label}</p>
           <div className="mt-2 flex items-start justify-between gap-4">
-            <h1 className="display text-[2.75rem] sm:text-6xl">{p.name}</h1>
+            <h1 className="display text-[1.875rem] leading-[1.15] sm:text-[2.5rem]">{p.name}</h1>
             <WishButton code={p.code} name={p.name} className="mt-1 shrink-0 border border-line" />
           </div>
           <ul className="mt-4 flex flex-wrap gap-2 text-sm">
@@ -100,7 +100,7 @@ export default async function ProductPage({ params }: Props) {
       {weaver && !weaver.placeholder && (
         <section className="mt-16 rounded-xl bg-tint p-6 sm:p-10 md:mt-24">
           <p className="label text-amber">Meet the weaver</p>
-          <h2 className="display mt-3 text-4xl sm:text-5xl">{weaver.placeholder ? weaver.village : weaver.name}</h2>
+          <h2 className="display mt-3 text-[1.75rem] sm:text-[2.25rem]">{weaver.placeholder ? weaver.village : weaver.name}</h2>
           {!weaver.placeholder && <p className="mt-1 text-muted">{weaver.village}</p>}
           <p className="mt-4 max-w-2xl leading-relaxed text-muted">{weaver.story}</p>
         </section>
@@ -108,7 +108,7 @@ export default async function ProductPage({ params }: Props) {
 
       {pairs.length > 0 && (
         <section className="mt-16 md:mt-24">
-          <h2 className="display text-4xl sm:text-5xl">Pairs <em className="font-normal text-peacock">beautifully</em> with</h2>
+          <h2 className="display text-[1.75rem] sm:text-[2.25rem]">Pairs <em className="font-normal text-peacock">beautifully</em> with</h2>
           <div className="product-grid mt-8">{pairs.map((x) => <ProductCard key={x.code} p={x} />)}</div>
         </section>
       )}

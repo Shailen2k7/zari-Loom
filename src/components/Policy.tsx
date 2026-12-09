@@ -19,7 +19,7 @@ export function Policy({ title, intro, children }: { title: string; intro: strin
         <Link href="/" className="hover:text-ink">Home</Link> / <span className="text-ink">{title}</span>
       </nav>
       <article className="mt-6 max-w-2xl">
-        <h1 className="display text-[2.4rem] leading-tight sm:text-5xl">{title}</h1>
+        <h1 className="display text-[2rem] leading-tight sm:text-[2.5rem]">{title}</h1>
         <p className="mt-4 text-[1.0625rem] leading-relaxed text-muted">{intro}</p>
         <p className="mt-2 text-sm text-muted">Last updated {POLICY_UPDATED}</p>
         <div className="policy mt-8 space-y-8 leading-relaxed">{children}</div>

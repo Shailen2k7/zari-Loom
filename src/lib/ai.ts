@@ -11,19 +11,19 @@ export const aiEnabled = Boolean(process.env.ANTHROPIC_API_KEY);
 const MODEL = "claude-opus-5-5";
 
 const Draft = z.object({
-  name: z.string().describe("2 to 4 word product name in the store's style, e.g. 'Rani Arch Saree', 'Mor Anarkali, Teal'"),
+  name: z.string().describe("2 to 5 word product name in plain English, e.g. 'Peacock Border Saree', 'Silver Motif Suit, Orange', 'Floral Vine Anarkali, Teal'"),
   category: z.enum(categories.map((c) => c.slug) as [string, ...string[]]),
-  colour: z.string().describe("Plain colour name a shopper would use, e.g. 'Rani pink', 'Bottle green'"),
+  colour: z.string().describe("Plain English colour name, e.g. 'Hot pink', 'Bottle green', 'Wine', 'Mustard yellow'"),
   colourHex: z.string().describe("Main fabric colour as #RRGGBB"),
   colourFamily: z.enum(colourFamilies.map((c) => c.slug) as [string, ...string[]]),
-  weave: z.string().describe("Visible pattern in 1 to 3 words, e.g. 'Zari buti', 'Kalga border', 'Jangla jaal', 'Peacock zari'"),
+  weave: z.string().describe("Visible pattern in 1 to 4 plain English words, e.g. 'Small zari motifs', 'Paisley border', 'All-over grid', 'Peacock motifs'"),
   occasion: z.array(z.enum(occasions.map((o) => o.slug) as [string, ...string[]])),
   description: z.string().describe("Two or three plain sentences describing exactly what is visible"),
   onModel: z.boolean().describe("true if a person is wearing the piece in the photo"),
   // Selling details: what a good salesperson would tell a shopper. Empty string when not visible.
   zari: z.string().describe("Colour and look of the zari work, e.g. 'Gold zari', 'Antique gold and silver zari'. Empty if no zari is visible"),
-  motif: z.string().describe("Main motif style, e.g. 'Butidar', 'Jangla jaal', 'Shikargah', 'Floral bel', 'Kalga'"),
-  border: z.string().describe("The border in a few words, e.g. 'Broad kalga border', 'Slim zari edge'. Empty if not visible"),
+  motif: z.string().describe("Main motif style in plain English, e.g. 'Small scattered motifs', 'All-over floral grid', 'Hunting scene', 'Floral vine', 'Paisley'"),
+  border: z.string().describe("The border in a few English words, e.g. 'Broad paisley border', 'Slim zari edge'. Empty if not visible"),
   pallu: z.string().describe("The pallu or dupatta ends in a few words, e.g. 'Heavy pallu with peacock motifs'. Empty if not visible"),
   bestFor: z.array(z.enum(bestFor.map((b) => b.slug) as [string, ...string[]])).describe("1 to 3 occasions or shoppers this piece suits best"),
   styling: z.string().describe("One sentence of styling advice: jewellery, blouse colour or how to drape it. Never suggest stitching services"),
@@ -39,7 +39,8 @@ The store sells only unstitched fabric and sarees. It never sells ready-to-wear 
 - saree: a draped saree. anarkali: Anarkali gown fabric, usually shown made up as a floor-length flared gown. suit_set: an unstitched three-piece suit (kurta fabric, bottom, often a dupatta), usually shown made up on a model.
 - suit_fabric: unstitched suit material shown flat or on a form. dupatta: a single dupatta.
 Occasions: ${occasions.map((o) => `${o.slug} (${o.blurb})`).join("; ")}. Pick 1 to 3 that genuinely fit; "gifts" only for pieces likely under ₹5,000.
-Naming style: a short Hindi or Urdu word that suits the colour or motif, then the kind of piece. Examples: "Rani Arch Saree", "Panna Kalga Saree", "Mor Anarkali, Teal", "Mahal Suit Set, Navy", "Gulab Dupatta". No brand names.
+Language: write every field in plain, simple English that any shopper in India or abroad understands. No Hindi or Urdu words, in Latin or Devanagari letters: not in the name, colour, pattern or details. Use English colour names (Wine, not Sharabi; Saffron, not Kesar; Vermilion red, not Sindoori; Mustard yellow, not Haldi; Emerald green, not Panna; Hot pink, not Rani) and English pattern words (small motifs, not buti or butidar; all-over grid, not jaal or jangla; paisley, not kalga or keri; floral vine, not bel). The only non-English words allowed are the garment and craft words English shoppers already use: saree, Anarkali, dupatta, kurta, pallu, zari, Banarasi.
+Naming style: what you see, then the kind of piece, with the colour after a comma when it helps tell pieces apart. Examples: "Peacock Border Saree", "Silver Motif Suit, Orange", "Floral Vine Anarkali, Teal", "Paisley Suit Set, Navy", "Rose Motif Dupatta". No brand names.
 Best for: ${bestFor.map((b) => `${b.slug} (${b.label})`).join(", ")}. Choose what a shop owner in Varanasi would honestly recommend: heavy zari and reds for a bride, lighter pieces for office or everyday.
 Selling details are for a salesperson to pitch the piece, so be specific and honest, and leave a field empty rather than guess.
 Description style: two or three calm, specific sentences. Mention colour, the zari motifs, the border and the pallu or dupatta if visible. If it is on a model, you may say it is shown on a model. No exclamation marks, no superlatives like "stunning" or "exquisite".

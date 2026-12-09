@@ -335,7 +335,7 @@ export function ListingStudio({ product, onSaved, onDeleted, reveal = false }: {
             </label>
             <label className="block">
               <span className="field-label">Weave or motif</span>
-              <input value={f.weave} onChange={(e) => set("weave", e.target.value)} className="field" placeholder="e.g. Zari buti" />
+              <input value={f.weave} onChange={(e) => set("weave", e.target.value)} className="field" placeholder="e.g. Small zari motifs" />
             </label>
           </div>
           <span className="field-label mt-4">Colour family <span className="font-normal">(for the colour filter)</span></span>
@@ -372,8 +372,8 @@ export function ListingStudio({ product, onSaved, onDeleted, reveal = false }: {
           <div className="grid gap-3 @md:grid-cols-2">
             {([
               ["zari", "Zari", "e.g. Antique gold zari"],
-              ["motif", "Motif style", "e.g. Jangla jaal, Butidar"],
-              ["border", "Border", "e.g. Broad kalga border"],
+              ["motif", "Motif style", "e.g. All-over floral grid, small motifs"],
+              ["border", "Border", "e.g. Broad paisley border"],
               ["pallu", "Pallu or dupatta ends", "e.g. Heavy pallu with peacocks"],
             ] as const).map(([k, label, ph]) => (
               <label key={k} className="block">

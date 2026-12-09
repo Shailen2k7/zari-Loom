@@ -25,7 +25,7 @@ export function fallbackDraft(m: Media) {
     colour: "",
     colourHex: "#888888",
     colourFamily: "neutral",
-    weave: "Zari buti",
+    weave: "Zari motifs",
     occasion: ["festive"],
     description: "A Banarasi piece from this week's drop, photographed in full. Details to follow.",
     onModel: tall,
