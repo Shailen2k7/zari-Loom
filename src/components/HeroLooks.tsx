@@ -20,7 +20,7 @@ export function HeroLooks({ pairs }: { pairs: Look[][] }) {
   return (
     <div className="flex h-full min-h-0 flex-col xl:h-auto" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
       <div className="flex min-h-0 flex-1 justify-center gap-3 sm:gap-4 xl:flex-none">
-        {[0, 1].map((slot) => (
+        {(pairs.some((p) => p.length > 1) ? [0, 1] : [0]).map((slot) => (
           <div key={slot} className="grid h-full min-w-0 flex-1 justify-items-center overflow-hidden xl:h-[calc(var(--photo-w)*1.5)] xl:w-[var(--photo-w)] items-center xl:flex-none">
             {pairs.map((pair, k) => {
               const l = pair[slot];

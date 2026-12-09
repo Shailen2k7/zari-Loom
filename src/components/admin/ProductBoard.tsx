@@ -60,7 +60,7 @@ export function ProductBoard({ products: initial, startStatus = "" }: { products
         </div>
       </div>
 
-      {shown.length === 0 ? <p className="mt-12 text-center text-muted">No pieces match.</p> : (
+      {shown.length === 0 ? <p className="mt-12 text-center text-muted">{products.length ? "No pieces match." : "No pieces yet. Add your first one above: snap a photo and the listing writes itself."}</p> : (
         <ul className="mt-4 grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
           {shown.map((p) => (
             <li key={p.code}>

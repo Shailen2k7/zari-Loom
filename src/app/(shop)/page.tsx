@@ -12,8 +12,21 @@ import { homeJsonLd, JsonLd } from "@/lib/seo";
 
 export const revalidate = 60;
 
-// The homepage only ever shows pieces photographed on a model.
-const byPhoto = (all: Product[], id: string) => all.find((p) => p.media[0]?.url.startsWith(`/products/${id}-`));
+/**
+ * Hero looks from whatever is in the shop, newest first: a saree beside an Anarkali or set where possible,
+ * so a piece added from the dashboard reaches the top of the homepage on its own.
+ */
+function lookPairs(all: Product[]): Product[][] {
+  const sarees = all.filter((p) => p.category === "saree");
+  const rest = all.filter((p) => p.category !== "saree");
+  const pairs: Product[][] = [];
+  while (pairs.length < 5 && (sarees.length || rest.length)) {
+    const a = sarees.shift() ?? rest.shift();
+    const b = rest.shift() ?? sarees.shift();
+    pairs.push([a, b].filter((p): p is Product => Boolean(p)));
+  }
+  return pairs;
+}
 
 function Kicker({ children, light = false, center = false }: { children: React.ReactNode; light?: boolean; center?: boolean }) {
   return (
@@ -52,25 +65,22 @@ export default async function HomePage() {
   // Newest first, so a piece added from the dashboard shows at the front of every row.
   const all = everything.filter((p) => p.onModel).sort((a, b) => Number(b.code) - Number(a.code));
 
-  const heroMain = byPhoto(all, "n04") ?? all[0];
-  // Hero looks: pairs of 2:3 model photos (a saree with an Anarkali or a set).
-  const heroPairs: Look[][] = [["n04", "n27"], ["n02", "n26"], ["n08", "n29"], ["n12", "n23"], ["n07", "n22"]]
-    .map((pair) => pair.map((id) => byPhoto(all, id)).filter((p): p is Product => Boolean(p))
-      .map((p) => ({ media: p.media[0], name: p.name, href: productHref(p), price: inr(p.price) })))
-    .filter((pair) => pair.length === 2);
+  const heroMain = all[0];
+  const heroPairs: Look[][] = lookPairs(all)
+    .map((pair) => pair.flatMap((p) => (p.media[0] ? [{ media: p.media[0], name: p.name, href: productHref(p), price: inr(p.price) }] : [])))
+    .filter((pair) => pair.length > 0);
   const sarees = all.filter((p) => p.category === "saree");
   const anarkalis = all.filter((p) => p.category === "anarkali");
   const sets = all.filter((p) => p.category === "suit_set");
-  const editMain = byPhoto(all, "n10");
-  const editSide = byPhoto(all, "n15");
+  const editMain = sarees[0];
+  const editSide = sarees[1];
 
   const tiles = [
-    { label: "Sarees", href: "/collection?category=saree", p: byPhoto(all, "n05") ?? sarees[0], n: sarees.length },
-    { label: "Anarkalis", href: "/collection?category=anarkali", p: byPhoto(all, "n26") ?? anarkalis[0], n: anarkalis.length },
-    { label: "Suit sets", href: "/collection?category=suit_set", p: byPhoto(all, "n22") ?? sets[0], n: sets.length },
+    { label: "Sarees", href: "/collection?category=saree", p: sarees[0], n: sarees.length },
+    { label: "Anarkalis", href: "/collection?category=anarkali", p: anarkalis[0], n: anarkalis.length },
+    { label: "Suit sets", href: "/collection?category=suit_set", p: sets[0], n: sets.length },
   ].filter((t) => t.p);
 
-  const occasionPhoto: Record<string, string> = { bride: "n02", "mother-of-the-bride": "n03", festive: "n08", gifts: "n06" };
   const words = ["Zari buti", "Kalga border", "Peacock zari", "Jangla jaal", "Paisley pallu", "Woven in Varanasi"];
 
   return (
@@ -84,7 +94,14 @@ export default async function HomePage() {
           style={{ backgroundImage: "radial-gradient(circle at 1px 1px, #e9a23b 1px, transparent 0)", backgroundSize: "22px 22px" }} />
         <div className="wrap relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-5 py-4 sm:py-6 xl:grid-cols-[minmax(0,1fr)_auto] xl:grid-rows-1 xl:items-center xl:gap-16 xl:py-8">
           <div className="min-h-0 xl:order-2">
-            <HeroLooks pairs={heroPairs} />
+            {heroPairs.length ? <HeroLooks pairs={heroPairs} /> : (
+              <div className="grid h-full place-items-center rounded-2xl border border-line bg-white/70 p-8 text-center">
+                <div>
+                  <p className="display text-2xl sm:text-3xl">New pieces are on the way</p>
+                  <p className="mx-auto mt-3 max-w-xs text-sm leading-relaxed text-muted">Each one is photographed in full before it goes up. Message us on WhatsApp to see them first.</p>
+                </div>
+              </div>
+            )}
           </div>
           <div className="rise self-center xl:order-1 xl:max-w-xl">
             <Kicker>{site.currentDrop.label} · Live now</Kicker>
@@ -121,7 +138,7 @@ export default async function HomePage() {
       </section>
 
       {/* CATEGORY TRIPTYCH */}
-      <section className="wrap py-12 md:py-16">
+      {tiles.length > 0 && <section className="wrap py-12 md:py-16">
         <div className="text-center">
           <Kicker center>The house of Banaras</Kicker>
           <h2 className="display mt-3 text-[2rem] leading-tight sm:text-[2.75rem] lg:text-5xl">Three ways to <em className="text-peacock">wear the weave</em></h2>
@@ -134,13 +151,13 @@ export default async function HomePage() {
                   sizes="(min-width: 640px) 31vw, 92vw" className="!rounded-none" />
                 <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 via-black/25 to-transparent px-5 pb-5 pt-20 text-cream">
                   <span className="display block text-3xl lg:text-4xl">{t.label}</span>
-                  <span className="label mt-2 inline-flex items-center gap-2 text-xs text-cream/85">{t.n} pieces <Arrow width={14} height={14} /></span>
+                  <span className="label mt-2 inline-flex items-center gap-2 text-xs text-cream/85">{t.n} {t.n === 1 ? "piece" : "pieces"} <Arrow width={14} height={14} /></span>
                 </span>
               </span>
             </Link>
           ))}
         </div>
-      </section>
+      </section>}
 
       {/* THE DROP (on-model pieces only) */}
       <section id="drop" className="scroll-mt-28 border-t border-line bg-white py-12 md:py-16">
@@ -199,7 +216,7 @@ export default async function HomePage() {
             <div className="max-w-3xl">
               <Kicker light>The Anarkali salon</Kicker>
               <h2 className="display mt-3 text-[2rem] leading-tight sm:text-[2.75rem] lg:text-5xl">The peacock, <em className="text-marigold">in full flare</em></h2>
-              <p className="mt-4 max-w-xl leading-relaxed text-cream/75">A woven zari peacock at the yoke, buti across a floor-length flare, and a deep zari hem. Eight colours, sold as unstitched fabric.</p>
+              <p className="mt-4 max-w-xl leading-relaxed text-cream/75">Floor-length flare, woven zari and rich colour, shown made up on a model. Sold as unstitched fabric.</p>
             </div>
             <Link href="/collection?category=anarkali" className="btn btn-ghost-light">See all Anarkalis</Link>
           </div>
@@ -224,14 +241,14 @@ export default async function HomePage() {
 
 
       {/* OCCASIONS */}
-      <section className="wrap py-12 md:py-16">
+      {all.length > 0 && <section className="wrap py-12 md:py-16">
         <div className="text-center">
           <Kicker center>Shop by occasion</Kicker>
           <h2 className="display mt-3 text-[2rem] leading-tight sm:text-[2.75rem] lg:text-5xl">Dressed for <em className="text-peacock">the day that matters</em></h2>
         </div>
         <div className="product-grid mt-8">
           {occasions.map((o) => {
-            const p = byPhoto(all, occasionPhoto[o.slug]) ?? all.find((x) => x.occasion.includes(o.slug));
+            const p = all.find((x) => x.occasion.includes(o.slug) || x.details?.bestFor?.includes(o.slug));
             return (
               <Link key={o.slug} href={`/collection?occasion=${o.slug}`} className="group block">
                 <span className="cell block overflow-hidden">{p && <Photo fit m={cardMedia(p)} alt={`${o.label}: model wearing the ${p.name}`} want={480} sizes="(min-width: 1100px) 290px, (min-width: 768px) 31vw, 46vw" />}</span>
@@ -241,7 +258,7 @@ export default async function HomePage() {
             );
           })}
         </div>
-      </section>
+      </section>}
 
       {/* WHATSAPP STYLIST */}
       <section className="on-dark bg-peacock text-cream">
@@ -250,7 +267,7 @@ export default async function HomePage() {
             <Kicker light>Your personal stylist</Kicker>
             <h2 className="display mt-3 text-[2rem] leading-tight sm:text-[2.75rem] lg:text-5xl">Shop the way you <em className="text-marigold">already chat</em></h2>
             <p className="mt-4 max-w-md leading-relaxed text-cream/85">
-              Tell us the occasion and your budget, in Hindi or English. We send matching pieces with full photos, hold your favourite, and take payment right inside WhatsApp.
+              Tell us the occasion and your budget, in Hindi or English. We send matching pieces with full photos and help you order right there in the chat.
             </p>
             <a href={waLink("Hi! I need help choosing something. The occasion is: ")} target="_blank" rel="noopener noreferrer" className="btn btn-gold mt-9">
               <WhatsApp width={17} height={17} /> Chat with a stylist
@@ -263,7 +280,7 @@ export default async function HomePage() {
             </p>
             <ul className="mt-4 space-y-3 text-[0.9rem] leading-snug">
               <li className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-wa px-3.5 py-2.5 text-white">Bhabhi ki shaadi hai next month. Budget 8,000 tak. Pink ya red?</li>
-              <li className="w-fit max-w-[85%] rounded-2xl rounded-bl-sm bg-cream px-3.5 py-2.5 text-ink">Congratulations! This one would look lovely for the wedding:</li>
+              <li className="w-fit max-w-[85%] rounded-2xl rounded-bl-sm bg-cream px-3.5 py-2.5 text-ink">{heroMain ? "Congratulations! This one would look lovely for the wedding:" : "Congratulations! Tell me the colour you love and I'll send pieces that match."}</li>
               {heroMain && (
                 <li className="flex w-fit max-w-[90%] items-center gap-3 rounded-2xl rounded-bl-sm bg-cream p-2.5 text-ink">
                   <span className="block w-20 shrink-0"><Photo m={heroMain.media[0]} alt="" want={480} sizes="80px" /></span>
@@ -271,7 +288,7 @@ export default async function HomePage() {
                 </li>
               )}
               <li className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-wa px-3.5 py-2.5 text-white">UPI se pay kar sakti hoon?</li>
-              <li className="w-fit max-w-[85%] rounded-2xl rounded-bl-sm bg-cream px-3.5 py-2.5 text-ink">Yes, UPI or card. I have held it for you.</li>
+              <li className="w-fit max-w-[85%] rounded-2xl rounded-bl-sm bg-cream px-3.5 py-2.5 text-ink">Yes, UPI or card. Send your name and address and I'll place the order.</li>
             </ul>
           </div>
         </div>

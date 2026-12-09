@@ -58,8 +58,9 @@ export function readDb(): FileDb {
     let changed = false;
     for (const s of seedProducts) {
       const cur = have.get(s.code);
-      if (!cur) { db.products.push(s); changed = true; }
-      else if (cur.onModel !== s.onModel || cur.cover?.url !== s.cover?.url) { cur.onModel = s.onModel; cur.cover = s.cover; changed = true; }
+      // A piece the owner deleted stays deleted: seed pieces are only used when the file is first made.
+      if (!cur) continue;
+      if (cur.onModel !== s.onModel || cur.cover?.url !== s.cover?.url) { cur.onModel = s.onModel; cur.cover = s.cover; changed = true; }
       if (cur && NOT_OFFERED.test(cur.description)) { cur.description = s.description; changed = true; }
     }
     if (changed) writeDb(db);
@@ -205,8 +206,13 @@ export async function savePhotoFiles(key: string, files: { width: number; data: 
 }
 
 /** One above the highest numeric product code. */
+/**
+ * The first catalogue (codes up to 1113) was cleared on 9 Dec 2026. New pieces start at 2001 so an old WhatsApp card,
+ * wishlist or bag that still carries an old code can never open a different, newer piece.
+ */
+const CODE_FLOOR = 2000;
 function codeAfter(products: { code: string }[]) {
-  return String(products.reduce((m, p) => Math.max(m, Number(p.code) || 0), 1000) + 1);
+  return String(products.reduce((m, p) => Math.max(m, Number(p.code) || 0), CODE_FLOOR) + 1);
 }
 
 /** Next free product code (a preview only: createProduct assigns the real one). */

@@ -23,7 +23,7 @@ export function DropGrid({ products }: { products: Product[] }) {
   const [tab, setTab] = useState(tabs[0]?.slug ?? "new");
   const [all, setAll] = useState(false);
   const active = tabs.find((t) => t.slug === tab) ?? tabs[0];
-  if (!active) return <p className="py-10 text-muted">The next drop is being photographed. Check back on Friday.</p>;
+  if (!active) return <p className="py-10 text-muted">New pieces are being photographed and added one by one. Message us on WhatsApp to see them first.</p>;
   const shown = all ? active.items : active.items.slice(0, 8);
 
   return (
