@@ -45,7 +45,7 @@ function Rail({ items, light = false, caption = true }: { items: Product[]; ligh
       {items.map((p) => (
         <Link key={p.code} href={productHref(p)} className="group shrink-0 snap-start">
           <span className="block overflow-hidden">
-            <Photo m={cardMedia(p)} alt={`Model wearing the ${p.name}`} want={480} sizes="300px"
+            <Photo m={cardMedia(p)} alt={`${p.name}`} want={480} sizes="300px"
               className="h-[340px] !w-auto transition duration-700 group-hover:scale-[1.03] sm:h-[420px]" />
           </span>
           {caption && (
@@ -62,8 +62,9 @@ function Rail({ items, light = false, caption = true }: { items: Product[]; ligh
 
 export default async function HomePage() {
   const everything = await listProducts();
-  // Newest first, so a piece added from the dashboard shows at the front of every row.
-  const all = everything.filter((p) => p.onModel).sort((a, b) => Number(b.code) - Number(a.code));
+  // Pieces worn by a model lead; mannequin and flat shots follow, so the homepage is never empty while the shop has stock.
+  // Within each, newest first, so a piece added from the dashboard shows at the front of every row.
+  const all = [...everything].sort((a, b) => Number(Boolean(b.onModel)) - Number(Boolean(a.onModel)) || Number(b.code) - Number(a.code));
 
   const heroMain = all[0];
   const heroPairs: Look[][] = lookPairs(all)
@@ -72,6 +73,8 @@ export default async function HomePage() {
   const sarees = all.filter((p) => p.category === "saree");
   const anarkalis = all.filter((p) => p.category === "anarkali");
   const sets = all.filter((p) => p.category === "suit_set");
+  const fabric = all.filter((p) => p.category === "suit_fabric");
+  const dupattas = all.filter((p) => p.category === "dupatta");
   const editMain = sarees[0];
   const editSide = sarees[1];
 
@@ -79,7 +82,9 @@ export default async function HomePage() {
     { label: "Sarees", href: "/collection?category=saree", p: sarees[0], n: sarees.length },
     { label: "Anarkalis", href: "/collection?category=anarkali", p: anarkalis[0], n: anarkalis.length },
     { label: "Suit sets", href: "/collection?category=suit_set", p: sets[0], n: sets.length },
-  ].filter((t) => t.p);
+    { label: "Suit fabric", href: "/collection?category=suit_fabric", p: fabric[0], n: fabric.length },
+    { label: "Dupattas", href: "/collection?category=dupatta", p: dupattas[0], n: dupattas.length },
+  ].filter((t) => t.p).slice(0, 3);
 
   const words = ["Zari buti", "Kalga border", "Peacock zari", "Jangla jaal", "Paisley pallu", "Woven in Varanasi"];
 
@@ -141,13 +146,13 @@ export default async function HomePage() {
       {tiles.length > 0 && <section className="wrap py-12 md:py-16">
         <div className="text-center">
           <Kicker center>The house of Banaras</Kicker>
-          <h2 className="display mt-3 text-[2rem] leading-tight sm:text-[2.75rem] lg:text-5xl">Three ways to <em className="text-peacock">wear the weave</em></h2>
+          <h2 className="display mt-3 text-[2rem] leading-tight sm:text-[2.75rem] lg:text-5xl">{tiles.length === 3 ? "Three ways" : tiles.length === 2 ? "Two ways" : "A way"} to <em className="text-peacock">wear the weave</em></h2>
         </div>
         <div className="no-scrollbar -mx-4 mt-8 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-5 sm:overflow-visible sm:px-0 lg:gap-8">
           {tiles.map((t) => (
             <Link key={t.label} href={t.href} className="group block w-[74%] shrink-0 snap-start sm:w-auto">
               <span className="cell relative block">
-                <Photo fit m={t.p!.media[0]} alt={`${t.label}: model wearing the ${t.p!.name}`} want={800}
+                <Photo fit m={t.p!.media[0]} alt={`${t.label}: ${t.p!.name}`} want={800}
                   sizes="(min-width: 640px) 31vw, 92vw" className="!rounded-none" />
                 <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 via-black/25 to-transparent px-5 pb-5 pt-20 text-cream">
                   <span className="display block text-3xl lg:text-4xl">{t.label}</span>
@@ -181,12 +186,12 @@ export default async function HomePage() {
           <div className="wrap grid items-center gap-8 lg:grid-cols-[1fr_1.1fr] lg:gap-12">
             <div className="grid grid-cols-[1.5fr_1fr] items-end gap-4">
               <Link href={productHref(editMain)} className="group block overflow-hidden">
-                <Photo m={editMain.media[0]} alt={`Model wearing the ${editMain.name}`} want={800} sizes="(min-width: 1024px) 360px, 55vw"
+                <Photo m={editMain.media[0]} alt={`${editMain.name}`} want={800} sizes="(min-width: 1024px) 360px, 55vw"
                   className="!rounded-none transition duration-700 group-hover:scale-[1.02]" />
               </Link>
               {editSide && (
                 <Link href={productHref(editSide)} className="group block overflow-hidden lg:mb-10">
-                  <Photo m={editSide.media[0]} alt={`Model wearing the ${editSide.name}`} want={480} sizes="(min-width: 1024px) 240px, 36vw"
+                  <Photo m={editSide.media[0]} alt={`${editSide.name}`} want={480} sizes="(min-width: 1024px) 240px, 36vw"
                     className="!rounded-none" />
                 </Link>
               )}
@@ -195,7 +200,7 @@ export default async function HomePage() {
               <Kicker>The saree edit</Kicker>
               <h2 className="display mt-3 text-[2rem] leading-tight sm:text-[2.75rem] lg:text-5xl">Six yards of <em className="text-peacock">quiet grandeur</em></h2>
               <p className="mt-4 max-w-lg text-[1.0625rem] leading-relaxed text-muted">
-                Zari buti scattered like stars, a broad woven border, and a pallu that does the talking. Every saree is shown on a model so you can see how it falls before it arrives.
+                Zari buti scattered like stars, a broad woven border, and a pallu that does the talking. Every saree is photographed in full, so you can see the border, body and pallu before it arrives.
               </p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <Link href="/collection?category=saree" className="btn btn-primary">Shop {sarees.length} sarees</Link>
@@ -216,7 +221,7 @@ export default async function HomePage() {
             <div className="max-w-3xl">
               <Kicker light>The Anarkali salon</Kicker>
               <h2 className="display mt-3 text-[2rem] leading-tight sm:text-[2.75rem] lg:text-5xl">The peacock, <em className="text-marigold">in full flare</em></h2>
-              <p className="mt-4 max-w-xl leading-relaxed text-cream/75">Floor-length flare, woven zari and rich colour, shown made up on a model. Sold as unstitched fabric.</p>
+              <p className="mt-4 max-w-xl leading-relaxed text-cream/75">Floor-length flare, woven zari and rich colour. Sold as unstitched fabric.</p>
             </div>
             <Link href="/collection?category=anarkali" className="btn btn-ghost-light">See all Anarkalis</Link>
           </div>
@@ -231,7 +236,7 @@ export default async function HomePage() {
             <div className="max-w-3xl">
               <Kicker>The suit edit</Kicker>
               <h2 className="display mt-3 text-[2rem] leading-tight sm:text-[2.75rem] lg:text-5xl">The full set, <em className="text-peacock">head to toe</em></h2>
-              <p className="mt-4 max-w-xl leading-relaxed text-muted">Kurta fabric, bottom and dupatta, matched for you. Sold unstitched, shown made up on a model.</p>
+              <p className="mt-4 max-w-xl leading-relaxed text-muted">Kurta fabric, bottom and dupatta, matched for you. Sold unstitched, photographed in full.</p>
             </div>
             <Link href="/collection?category=suit_set" className="btn btn-ghost">Shop suit sets</Link>
           </div>
@@ -251,7 +256,7 @@ export default async function HomePage() {
             const p = all.find((x) => x.occasion.includes(o.slug) || x.details?.bestFor?.includes(o.slug));
             return (
               <Link key={o.slug} href={`/collection?occasion=${o.slug}`} className="group block">
-                <span className="cell block overflow-hidden">{p && <Photo fit m={cardMedia(p)} alt={`${o.label}: model wearing the ${p.name}`} want={480} sizes="(min-width: 1100px) 290px, (min-width: 768px) 31vw, 46vw" />}</span>
+                <span className="cell block overflow-hidden">{p && <Photo fit m={cardMedia(p)} alt={`${o.label}: ${p.name}`} want={480} sizes="(min-width: 1100px) 290px, (min-width: 768px) 31vw, 46vw" />}</span>
                 <span className="display mt-4 block text-2xl italic group-hover:text-peacock sm:text-[1.75rem]">{o.label}</span>
                 <span className="mt-1 block text-sm text-muted">{o.blurb}</span>
               </Link>

@@ -30,7 +30,7 @@ export function HeroLooks({ pairs }: { pairs: Look[][] }) {
                   className={`[grid-area:1/1] flex h-full items-center transition-opacity duration-1000 ${k === i ? "opacity-100" : "pointer-events-none opacity-0"}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={mediaSrc(l.media, 800)} srcSet={mediaSrcSet(l.media)} sizes="(min-width: 1280px) 34vw, 46vw"
-                    width={l.media.width} height={l.media.height} alt={`Model wearing the ${l.name}`}
+                    width={l.media.width} height={l.media.height} alt={`${l.name}`}
                     loading={k === 0 ? "eager" : "lazy"} fetchPriority={k === 0 ? "high" : "auto"}
                     className="block h-auto max-h-full w-auto max-w-full shadow-[0_18px_40px_-24px_rgb(8_38_37/0.5)]" />
                 </Link>
