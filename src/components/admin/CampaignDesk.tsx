@@ -137,6 +137,9 @@ function Messages({ templates, pieces, testNumber, connected }: { templates: WaT
   const [kind, setKind] = useState<TemplateKind>("catalogue"), [title, setTitle] = useState("");
   const [body, setBody] = useState(KINDS[0].body), [codes, setCodes] = useState<string[]>([]);
   const [busy, go] = useTransition(), [note, setNote] = useState<Result | null>(null), [listNote, setListNote] = useState<Result | null>(null);
+  const [find, setFind] = useState("");
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+  const listed = pieces.filter((p) => words.every((w) => `${p.code} ${p.name}`.toLowerCase().includes(w)));
   const max = kind === "catalogue" ? 10 : 1;
   const chosen = codes.flatMap((c) => pieces.find((p) => p.code === c) ?? []);
 
@@ -166,9 +169,11 @@ function Messages({ templates, pieces, testNumber, connected }: { templates: WaT
           {kind !== "text" && (
             <fieldset className="mt-4 min-w-0">
               <legend className="field-label">{kind === "catalogue" ? `Choose 2 to 10 pieces (${codes.length} chosen)` : "Choose one piece"}</legend>
-              {pieces.length === 0 ? <p className="text-sm text-muted">No live pieces with photos yet.</p> : (
+              {pieces.length === 0 ? <p className="text-sm text-muted">No live pieces with photos yet.</p> : (<>
+                <input type="search" className="field mb-2" value={find} placeholder="Search name or code" aria-label="Search pieces" onChange={(e) => setFind(e.target.value)} />
+                {listed.length === 0 && <p className="text-sm text-muted">No piece matches that.</p>}
                 <div className="mt-1 grid max-h-[380px] grid-cols-3 gap-2 overflow-y-auto p-1 sm:grid-cols-5">
-                  {pieces.map((p) => {
+                  {listed.map((p) => {
                     const at = codes.indexOf(p.code);
                     return (
                       <button key={p.code} type="button" aria-pressed={at >= 0} onClick={() => toggle(p.code)} className={`relative overflow-hidden rounded-xl border text-left text-xs ${at >= 0 ? "border-peacock ring-2 ring-peacock" : "border-line"}`}>
@@ -180,7 +185,7 @@ function Messages({ templates, pieces, testNumber, connected }: { templates: WaT
                     );
                   })}
                 </div>
-              )}
+              </>)}
             </fieldset>
           )}
           <button type="button" className="btn btn-primary mt-5" disabled={busy || !ready || !connected}

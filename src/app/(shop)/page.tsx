@@ -5,7 +5,7 @@ import { Arrow, Eye, Home as HomeIcon, Loom, Return, WhatsApp } from "@/componen
 import { HeroLooks, type Look } from "@/components/HeroLooks";
 import { Photo } from "@/components/Photo";
 import { occasions, site } from "@/config/site";
-import { cardMedia, inr, stockLabel, waLink } from "@/lib/format";
+import { cardMedia, forCard, inr, stockLabel, waLink } from "@/lib/format";
 import { shopProducts } from "@/lib/shop-cache";
 import type { Product } from "@/lib/types";
 import { homeJsonLd, JsonLd } from "@/lib/seo";
@@ -115,14 +115,14 @@ export default async function HomePage() {
               <em className="block text-peacock">Worn for a lifetime.</em>
             </h1>
             <p className="mt-6 hidden max-w-md text-[1.0625rem] leading-relaxed text-muted sm:block">
-              Sarees, Anarkalis and suit sets from the looms of Varanasi. Most pieces are one of one, photographed in full, and shipped across India.
+              Sarees, Anarkalis and suit sets from the looms of Varanasi. Each piece is photographed in full and shipped across India.
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2.5 sm:mt-8 sm:flex sm:gap-3">
               <Link href="#drop" className="btn btn-primary whitespace-nowrap !px-4 sm:!px-7">Shop the drop</Link>
               <a href={waLink("Hi! I would like to see the new drop.")} target="_blank" rel="noopener noreferrer" className="btn btn-ghost whitespace-nowrap !px-4 sm:!px-7">WhatsApp us</a>
             </div>
             <dl className="mt-10 hidden max-w-md grid-cols-3 border-t border-line pt-6 xl:grid">
-              {[["One of one", "Most pieces"], ["Free", "Shipping over ₹2,999"], ["On video", "Every order packed"]].map(([a, b]) => (
+              {[["Few of each", "Small numbers"], ["Free", "Shipping over ₹2,999"], ["On video", "Every order packed"]].map(([a, b]) => (
                 <div key={b}><dt className="display text-2xl text-peacock">{a}</dt><dd className="label mt-1.5 text-xs text-muted">{b}</dd></div>
               ))}
             </dl>
@@ -176,7 +176,7 @@ export default async function HomePage() {
               View the full collection <Arrow width={15} height={15} />
             </Link>
           </div>
-          <DropGrid products={all} />
+          <DropGrid products={all.map(forCard)} />
         </div>
       </section>
 

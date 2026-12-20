@@ -16,8 +16,8 @@ export default function TermsPage() {
         <p>Banarasi sarees, unstitched suit fabric, unstitched suit sets, Anarkali fabric and dupattas. Pieces shown on a model were made up for the photo so you can see the fall; you receive unstitched fabric. We do not offer stitching or tailoring.</p>
         <p>We describe only what we can verify. Claims about fibre or certification are made only for pieces that carry a certificate.</p>
       </Section>
-      <Section title="One of one">
-        <p>Most pieces are one of a kind. A piece is yours once your payment is confirmed. If it sells out while you are paying, we refund you in full.</p>
+      <Section title="Small numbers">
+        <p>We keep only a few of each piece, and sometimes just one. A piece is yours once your payment is confirmed. If it sells out while you are paying, we refund you in full.</p>
       </Section>
       <Section title="Prices and payment">
         <p>Prices are in Indian rupees and include all taxes. Delivery charges, if any, are shown before you pay. We take UPI and cards; there is no cash on delivery.</p>

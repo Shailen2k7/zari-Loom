@@ -110,14 +110,14 @@ let ids: { app: string; account: string } | null = null;
 /** The Meta app and WhatsApp account behind our token. Set the two env vars, or let the token say. */
 async function accountIds() {
   if (ids) return ids;
-  let app = process.env.WHATSAPP_APP_ID || "", account = process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "";
+  let app = process.env.WHATSAPP_APP_ID || "", account = process.env.WHATSAPP_WABA_ID || process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "";
   if (!app || !account) {
     const d = (await graph(`debug_token?input_token=${encodeURIComponent(TOKEN)}`)).data ?? {};
     app ||= String(d.app_id ?? "");
     account ||= String((d.granular_scopes ?? []).find((g: any) => g.scope === "whatsapp_business_management")?.target_ids?.[0] ?? "");
   }
   if (!app) throw new WaError("Add WHATSAPP_APP_ID in Netlify (Meta app dashboard, App settings, Basic).");
-  if (!account) throw new WaError("Add WHATSAPP_BUSINESS_ACCOUNT_ID in Netlify (WhatsApp Manager, Account overview).");
+  if (!account) throw new WaError("Add WHATSAPP_WABA_ID in Netlify (WhatsApp Manager, Account overview).");
   return (ids = { app, account });
 }
 

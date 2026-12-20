@@ -1,5 +1,5 @@
 import { site } from "@/config/site";
-import type { Media } from "./types";
+import type { Media, Product } from "./types";
 
 export const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
 
@@ -45,3 +45,6 @@ export function gridShape(items: { media: Media[] }[]) {
 /** The photo to show on a product card: the whole cover picture if there is one, else the first photo. */
 /** The photo used on cards: always the single main photo (never a collage). */
 export const cardMedia = (p: { cover?: Media; media: Media[] }) => p.media[0];
+
+/** Only what a product card shows, so long lists stay light on a phone. */
+export const forCard = (p: Product): Product => ({ ...p, description: "", details: undefined, cover: undefined, media: p.media.slice(0, 1) });

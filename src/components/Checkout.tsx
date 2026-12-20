@@ -135,7 +135,7 @@ export function Checkout({ payments }: { payments: "razorpay" | "test" | "off" }
     return (
       <div className="mx-auto max-w-md py-20 text-center">
         <h1 className="display text-[2rem] leading-tight sm:text-[2.5rem]">Your bag is empty</h1>
-        <p className="mt-4 text-muted">Most pieces are one of one. Find yours before someone else does.</p>
+        <p className="mt-4 text-muted">We keep only a few of each piece. Find the one you love.</p>
         <Link href="/collection" className="btn btn-primary mt-7">Browse the collection</Link>
       </div>
     );

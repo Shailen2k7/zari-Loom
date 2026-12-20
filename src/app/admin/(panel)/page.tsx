@@ -3,8 +3,10 @@ import { QuickAdd } from "@/components/admin/QuickAdd";
 import { InstallApp } from "@/components/admin/StudioApp";
 import { aiEnabled } from "@/lib/ai";
 import { inr } from "@/lib/format";
-import { inboxWaiting } from "@/lib/chat-store";
-import { razorpayConfigured } from "@/lib/razorpay";
+import { getBotSettings, inboxWaiting } from "@/lib/chat-store";
+import { agentEnabled } from "@/lib/agent";
+import { paymentMode } from "@/lib/razorpay";
+import { waConfigured } from "@/lib/wa";
 import { countContacts, listAudit, listContacts, listOrders, listProducts } from "@/lib/store";
 
 const Card = ({ label, value, note, href }: { label: string; value: string; note?: string; href?: string }) => {
@@ -21,7 +23,7 @@ const Card = ({ label, value, note, href }: { label: string; value: string; note
 const box = "rounded-2xl border border-line/70 bg-white p-5 shadow-[0_1px_2px_rgb(0_0_0/0.03)] sm:p-6";
 
 export default async function Overview() {
-  const [orders, products, contacts, log, people] = await Promise.all([listOrders(), listProducts({ includeHidden: true }), listContacts(), listAudit(), countContacts()]);
+  const [orders, products, contacts, log, people, bot] = await Promise.all([listOrders(), listProducts({ includeHidden: true }), listContacts(), listAudit(), countContacts(), getBotSettings()]);
   const today = new Date().toDateString();
   const real = orders.filter((o) => !["pending_payment", "cancelled"].includes(o.status));
   const todays = real.filter((o) => new Date(o.createdAt).toDateString() === today);
@@ -88,10 +90,10 @@ export default async function Overview() {
         <section className={box}>
           <h2 className="display text-[1.3rem]">Connections</h2>
           <ul className="mt-3 divide-y divide-line text-sm">
-            <li className="flex min-h-11 items-center justify-between"><span>Payments (Razorpay)</span><span className="font-semibold">{razorpayConfigured ? "Connected" : "Simulated test payments"}</span></li>
-            <li className="flex min-h-11 items-center justify-between"><span>WhatsApp number and quality rating</span><span className="text-muted">Phase 2</span></li>
-            <li className="flex min-h-11 items-center justify-between"><span>AI sales agent and chat handovers</span><span className="text-muted">Phase 3</span></li>
-            <li className="flex min-h-11 items-center justify-between"><span>Courier (Shiprocket)</span><span className="text-muted">Phase 3</span></li>
+            <li className="flex min-h-11 items-center justify-between"><span>Payments (Razorpay)</span><span className="font-semibold">{{ razorpay: "Connected", test: "Simulated test payments", off: "Off, orders are paid through WhatsApp" }[paymentMode]}</span></li>
+            <li className="flex min-h-11 items-center justify-between"><span>WhatsApp number</span><span className="font-semibold">{waConfigured ? "Connected" : "Not connected"}</span></li>
+            <li className="flex min-h-11 items-center justify-between"><span>AI sales assistant</span><span className="font-semibold">{!agentEnabled ? "Not connected" : { on: "Live", test: "Test numbers only", off: "Off" }[bot.mode]}</span></li>
+            <li className="flex min-h-11 items-center justify-between"><span>Courier (Shiprocket)</span><span className="text-muted">Not connected</span></li>
           </ul>
         </section>
       </div>

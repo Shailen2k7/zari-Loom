@@ -546,7 +546,7 @@ async function think(c: Ctx): Promise<ReplyResult> {
   }
   const system: Anthropic.TextBlockParam[] = [
     { type: "text", text: systemPrompt(paymentMode) },
-    { type: "text", text: catalogueIndex(c.products.slice(0, 150)), cache_control: { type: "ephemeral" } },
+    { type: "text", text: catalogueIndex(c.products.slice(0, 800)), cache_control: { type: "ephemeral" } },
     { type: "text", text: situation(c) },
   ];
   const usage = { input: 0, output: 0, cached: 0 };

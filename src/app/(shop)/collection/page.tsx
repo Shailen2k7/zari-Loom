@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Filters, type FilterValues } from "@/components/Filters";
-import { ProductCard } from "@/components/ProductCard";
+import { MoreGrid } from "@/components/MoreGrid";
 import { categories, occasions, priceBands } from "@/config/site";
-import { gridShape } from "@/lib/format";
+import { forCard, gridShape } from "@/lib/format";
 import { shopProducts } from "@/lib/shop-cache";
 import { absolute, breadcrumbs, categorySeo, JsonLd, productHref } from "@/lib/seo";
 
@@ -75,11 +75,11 @@ export default async function CollectionPage({ searchParams }: SP) {
         <Link href="/" className="hover:text-peacock">Home</Link> <span aria-hidden>/</span> <span className="text-ink">{title}</span>
       </nav>
       <h1 className="display mt-3 text-[2.25rem] leading-tight sm:text-5xl">{title}</h1>
-      <p className="mt-3 max-w-2xl text-muted">{seo ? `${seo.description.split(". ").slice(0, 2).join(". ").replace(/\.$/, "")}.` : "Every piece shown in full, exactly as it is. Most are one of one, so when it is gone, it is gone."}</p>
+      <p className="mt-3 max-w-2xl text-muted">{seo ? `${seo.description.split(". ").slice(0, 2).join(". ").replace(/\.$/, "")}.` : "Every piece shown in full, exactly as it is. We keep only a few of each."}</p>
       <div className="mt-8"><Filters key={JSON.stringify(v)} values={v} weaves={weaves} count={items.length} /></div>
 
       {items.length ? (
-        <div className={`product-grid mt-10 ${gridShape(items)}`}>{items.map((p, i) => <ProductCard key={p.code} p={p} priority={i < 2} />)}</div>
+        <MoreGrid key={JSON.stringify(v)} shape={gridShape(items)} products={items.map(forCard)} />
       ) : (
         <div className="mx-auto mt-16 max-w-md pb-10 text-center">
           <h2 className="display text-2xl">Nothing matches just yet</h2>
