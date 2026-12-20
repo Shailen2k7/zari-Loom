@@ -1,4 +1,5 @@
 "use client";
+import { campaignButtons } from "@/lib/campaign-buttons";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { changeCampaign, checkMessages, newMessage, startCampaign, testMessage } from "@/app/admin/campaign-actions";
@@ -126,7 +127,7 @@ function People({ groups }: { groups: Group[] }) {
 const KINDS: { k: TemplateKind; t: string; d: string; body: string }[] = [
   { k: "catalogue", t: "Catalogue", d: "2 to 10 pieces to swipe through", body: "Namaste! Fresh Banarasi pieces have just arrived from Varanasi. Swipe to see them, and tap Buy this on the one you love." },
   { k: "photo", t: "One piece", d: "A large photo with a Buy button", body: "Namaste! This piece has just arrived from Varanasi, and we thought of you. Would you like to see more photos?" },
-  { k: "text", t: "Words only", d: "A festival wish or shop news", body: "Namaste from Zari & Loom! Our new Banarasi collection is ready. Tell us the occasion and your budget, and we will show you the best pieces." },
+  { k: "text", t: "Words only", d: "A festival wish or shop news", body: "Namaste from Zari & Loom! Our new Banarasi collection is ready. What are you dressing for next? Tap below, and we will show you the best pieces right here." },
 ];
 const STATUS: Record<string, { tone: "good" | "wait" | "bad"; t: string }> = {
   APPROVED: { tone: "good", t: "Approved" }, PENDING: { tone: "wait", t: "Waiting for Meta" }, IN_APPEAL: { tone: "wait", t: "Appeal in review" },
@@ -224,7 +225,7 @@ function Messages({ templates, pieces, testNumber, connected }: { templates: WaT
 
 /** Roughly what the customer sees on their phone. */
 function Preview({ kind, body, pieces }: { kind: TemplateKind; body: string; pieces: Piece[] }) {
-  const buttons = kind === "catalogue" ? ["Buy this", "More photos"] : kind === "photo" ? ["Buy this", "See more pieces", "Stop updates"] : ["Show me pieces", "Stop updates"];
+  const buttons = campaignButtons(kind).map(([label]) => label);
   const card = "overflow-hidden rounded-lg bg-white text-sm shadow-sm";
   const Photo = ({ p }: { p?: Piece }) => p
     // eslint-disable-next-line @next/next/no-img-element

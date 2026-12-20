@@ -21,7 +21,7 @@ export function Logo({ light = false }: { light?: boolean }) {
       <span className={`display text-[1.7rem] font-semibold tracking-tight md:text-[2rem] ${light ? "text-cream" : "text-peacock"}`}>
         {b ? (<>{a} <em className={`font-normal ${light ? "text-marigold" : "text-amber"}`}>&amp;</em> {b}</>) : site.brand}
       </span>
-      <span className={`label mt-1 text-xs ${light ? "text-cream/70" : "text-muted"}`}>{site.tagline}</span>
+      <span className={`label mt-1 text-xs ${light ? "text-cream/70" : "text-muted"}`}>{site.from}</span>
     </span>
   );
 }

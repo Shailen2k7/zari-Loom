@@ -55,8 +55,8 @@ const org = () => ({
   priceRange: "₹₹",
   currenciesAccepted: "INR",
   paymentAccepted: "UPI, Credit Card, Debit Card",
-  address: { "@type": "PostalAddress", addressLocality: "Noida", addressRegion: "Uttar Pradesh", addressCountry: "IN" },
-  areaServed: [{ "@type": "City", name: "Noida" }, { "@type": "City", name: "Greater Noida" }, { "@type": "Country", name: "India" }],
+  address: { "@type": "PostalAddress", streetAddress: site.street, addressLocality: site.city, addressRegion: "Uttar Pradesh", addressCountry: "IN" },
+  areaServed: { "@type": "Country", name: "India" },
   sameAs: [`https://wa.me/${site.whatsappNumber}`],
 });
 

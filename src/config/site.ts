@@ -4,6 +4,9 @@ export const site = {
   brand: "Zari & Loom",
   tagline: "Banaras, by the piece",
   city: "Varanasi",
+  // Where the shop is. Shown under the logo, in the footer, on product and policy pages, and told to Google and the assistant.
+  from: "RRMA, Chowk, Banaras",
+  street: "RRMA, Chowk",
   // On Netlify, URL is the site's main address; set NEXT_PUBLIC_SITE_URL once the domain is connected.
   url: process.env.NEXT_PUBLIC_SITE_URL || process.env.URL || "http://localhost:3000",
   whatsappNumber: process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "918840225471",

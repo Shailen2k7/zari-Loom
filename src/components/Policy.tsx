@@ -25,6 +25,7 @@ export function Policy({ title, intro, children }: { title: string; intro: strin
         <div className="policy mt-8 space-y-8 leading-relaxed">{children}</div>
         <div className="mt-12 rounded-xl bg-white p-5 ring-1 ring-line">
           <p className="font-semibold">Questions?</p>
+          <p className="mt-1 text-sm text-muted">{site.brand}, {site.from}</p>
           <p className="mt-1 text-sm text-muted">
             Message us on WhatsApp at{" "}
             <a href={waLink("Hi! I have a question about my order.")} target="_blank" rel="noopener noreferrer" className="font-medium text-peacock underline underline-offset-4">

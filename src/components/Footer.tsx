@@ -12,7 +12,7 @@ export function Footer() {
         <div>
           <Logo light />
           <p className="mt-5 max-w-xs text-sm leading-relaxed text-cream/80">
-            A small weekly drop of Banarasi sarees, suits and dupattas. Each piece checked by hand, photographed in full, and delivered to your door.
+            Banarasi sarees, suits and dupattas from {site.from}. Each piece checked by hand, photographed in full, and delivered to your door.
           </p>
         </div>
         <nav aria-label="Shop">
@@ -41,7 +41,7 @@ export function Footer() {
       </div>
       <div className="border-t border-cream/15">
         <p className="wrap py-5 text-xs text-cream/65">
-          © {new Date().getFullYear()} {site.brand}. Prices include all taxes. Colours are photographed in daylight; screens may vary slightly.
+          © {new Date().getFullYear()} {site.brand}, {site.from}. Prices include all taxes. Colours are photographed in daylight; screens may vary slightly.
         </p>
       </div>
     </footer>

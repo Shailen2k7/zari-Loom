@@ -1,6 +1,7 @@
 // WhatsApp campaigns: the contact list, messages approved by Meta, and the queue that sends them slowly and safely.
 // Consent, STOP, the daily limit and "at most 2 a week" are checked again for every person at the moment of sending.
 import "server-only";
+import { campaignButtons } from "./campaign-buttons";
 import crypto from "node:crypto";
 import sharp from "sharp";
 import { site } from "@/config/site";
@@ -103,7 +104,7 @@ async function pieceJpeg(p: Product): Promise<Buffer> {
 }
 
 const STOP_LINE = "Reply STOP to stop these messages.";
-const quick = (...titles: string[]) => ({ type: "BUTTONS", buttons: titles.map((text) => ({ type: "QUICK_REPLY", text })) });
+const quick = (kind: TemplateKind) => ({ type: "BUTTONS", buttons: campaignButtons(kind).map(([text]) => ({ type: "QUICK_REPLY", text })) });
 const cardText = (p: { name: string; price: number }) => `${p.name.slice(0, 120)}\n${inr(p.price)}`;
 
 /** Write the message into Meta's format and send it for approval. */
@@ -116,12 +117,12 @@ export async function submitTemplate(input: { title: string; kind: TemplateKind;
   const components =
     kind === "catalogue" ? [
       { type: "BODY", text: `${body}\n\n${STOP_LINE}` }, // swipeable messages have no footer
-      { type: "CAROUSEL", cards: products.map((p, i) => ({ components: [header(i), { type: "BODY", text: cardText(p) }, quick("Buy this", "More photos")] })) },
+      { type: "CAROUSEL", cards: products.map((p, i) => ({ components: [header(i), { type: "BODY", text: cardText(p) }, quick(kind)] })) },
     ] : [
       ...(kind === "photo" ? [header(0)] : []),
       { type: "BODY", text: body },
       { type: "FOOTER", text: STOP_LINE },
-      kind === "photo" ? quick("Buy this", "See more pieces", "Stop updates") : quick("Show me pieces", "Stop updates"),
+      quick(kind),
     ];
   const { status } = await createTemplate(name, components);
   const t: WaTemplate = {
@@ -135,13 +136,13 @@ export async function submitTemplate(input: { title: string; kind: TemplateKind;
 
 /** The parts WhatsApp needs on every send: the pictures, and what each button means to the assistant. */
 function sendParts(t: WaTemplate, media: string[]): unknown[] {
-  const button = (index: number, payload: string) => ({ type: "button", sub_type: "quick_reply", index: String(index), parameters: [{ type: "payload", payload }] });
+  const buttons = (code?: string) => campaignButtons(t.kind, code).map(([, payload], i) => ({ type: "button", sub_type: "quick_reply", index: String(i), parameters: [{ type: "payload", payload }] }));
   const image = (i: number) => ({ type: "header", parameters: [{ type: "image", image: { id: media[i] } }] });
   if (t.kind === "catalogue") {
-    return [{ type: "carousel", cards: t.pieces.map((p, i) => ({ card_index: i, components: [image(i), button(0, `buy:${p.code}`), button(1, `photos:${p.code}`)] })) }];
+    return [{ type: "carousel", cards: t.pieces.map((p, i) => ({ card_index: i, components: [image(i), ...buttons(p.code)] })) }];
   }
-  if (t.kind === "photo") return [image(0), button(0, `buy:${t.pieces[0].code}`), button(1, "campaign:more"), button(2, "campaign:stop")];
-  return [button(0, "campaign:more"), button(1, "campaign:stop")];
+  if (t.kind === "photo") return [image(0), ...buttons(t.pieces[0].code)];
+  return buttons();
 }
 
 /** A price or stock change makes the approved message untrue. Returns why it must not go out, or the pieces. */

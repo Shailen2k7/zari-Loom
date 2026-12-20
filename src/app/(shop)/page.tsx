@@ -115,7 +115,7 @@ export default async function HomePage() {
               <em className="block text-peacock">Worn for a lifetime.</em>
             </h1>
             <p className="mt-6 hidden max-w-md text-[1.0625rem] leading-relaxed text-muted sm:block">
-              Sarees, Anarkalis and suit sets from the looms of Varanasi. Each piece is photographed in full and shipped across India.
+              Banarasi sarees, Anarkalis and suit sets from {site.from}. Each piece is photographed in full and shipped across India.
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2.5 sm:mt-8 sm:flex sm:gap-3">
               <Link href="#drop" className="btn btn-primary whitespace-nowrap !px-4 sm:!px-7">Shop the drop</Link>

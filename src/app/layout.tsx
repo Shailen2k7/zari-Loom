@@ -20,7 +20,7 @@ const body = localFont({
 });
 
 const description =
-  "Banarasi sarees, Anarkalis and suit sets woven in Varanasi, each shown on a model. Shipping across India. Buy online or on WhatsApp.";
+  "Banarasi sarees, Anarkalis and suit sets from RRMA, Chowk, Banaras. Shipping across India. Buy online or on WhatsApp.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   description,
   applicationName: site.brand,
   keywords: ["Banarasi saree", "Banarasi sarees online", "Banarasi Anarkali", "Banarasi suit set", "Banarasi dupatta",
-    "Varanasi saree", "zari saree", "bridal Banarasi saree", "saree shop Noida", "Banarasi saree Noida"],
+    "Varanasi saree", "zari saree", "bridal Banarasi saree", "saree shop Chowk Varanasi", "Banarasi saree shop Banaras"],
   alternates: { canonical: "/" },
   icons: { icon: "/icon.svg", apple: "/icon.svg" },
   openGraph: {
