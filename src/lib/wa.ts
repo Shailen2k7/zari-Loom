@@ -7,7 +7,8 @@ const TOKEN = process.env.WHATSAPP_TOKEN || "";
 const PHONE_ID = process.env.WHATSAPP_PHONE_NUMBER_ID || "";
 const APP_SECRET = process.env.WHATSAPP_APP_SECRET || "";
 const VERIFY_TOKEN = process.env.WHATSAPP_VERIFY_TOKEN || "";
-const GRAPH = "https://graph.facebook.com/v23.0";
+// Development only: the campaign tests point this at a pretend Meta on this computer.
+const GRAPH = (process.env.NODE_ENV !== "production" && process.env.WHATSAPP_TEST_GRAPH) || "https://graph.facebook.com/v23.0";
 
 /** True when the number can send: token and phone number id are set. */
 export const waConfigured = Boolean(TOKEN && PHONE_ID);
@@ -95,6 +96,78 @@ export const silent: Transport = {
   text: async () => "", image: async () => "", card: async () => "", seen: async () => {},
 };
 
+// ---------- campaigns: approved templates ----------
+/* eslint-disable @typescript-eslint/no-explicit-any */
+async function graph(path: string, init: RequestInit = {}): Promise<any> {
+  if (!TOKEN) throw new WaError("WhatsApp is not connected yet.");
+  const res = await fetch(`${GRAPH}/${path}`, { signal: AbortSignal.timeout(25_000), ...init, headers: { Authorization: `Bearer ${TOKEN}`, ...(init.headers ?? {}) } });
+  const json = (await res.json().catch(() => ({}))) as any;
+  if (!res.ok) throw new WaError(json.error?.error_user_msg || json.error?.message || `WhatsApp refused the request (${res.status}).`, json.error?.code ?? res.status);
+  return json;
+}
+
+let ids: { app: string; account: string } | null = null;
+/** The Meta app and WhatsApp account behind our token. Set the two env vars, or let the token say. */
+async function accountIds() {
+  if (ids) return ids;
+  let app = process.env.WHATSAPP_APP_ID || "", account = process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "";
+  if (!app || !account) {
+    const d = (await graph(`debug_token?input_token=${encodeURIComponent(TOKEN)}`)).data ?? {};
+    app ||= String(d.app_id ?? "");
+    account ||= String((d.granular_scopes ?? []).find((g: any) => g.scope === "whatsapp_business_management")?.target_ids?.[0] ?? "");
+  }
+  if (!app) throw new WaError("Add WHATSAPP_APP_ID in Netlify (Meta app dashboard, App settings, Basic).");
+  if (!account) throw new WaError("Add WHATSAPP_BUSINESS_ACCOUNT_ID in Netlify (WhatsApp Manager, Account overview).");
+  return (ids = { app, account });
+}
+
+/** A sample picture Meta's reviewers look at. Returns the handle the template needs. */
+export async function uploadSample(jpeg: Buffer): Promise<string> {
+  const { app } = await accountIds();
+  const s = await graph(`${app}/uploads?file_name=sample.jpg&file_length=${jpeg.length}&file_type=image%2Fjpeg`, { method: "POST" });
+  const r = await graph(String(s.id), { method: "POST", headers: { Authorization: `OAuth ${TOKEN}`, file_offset: "0" }, body: new Uint8Array(jpeg) });
+  return String(r.h);
+}
+
+/** The picture customers get. One upload serves the whole campaign (Meta keeps it 30 days). */
+export async function uploadMedia(jpeg: Buffer): Promise<string> {
+  const form = new FormData();
+  form.set("messaging_product", "whatsapp");
+  form.set("type", "image/jpeg");
+  form.set("file", new Blob([new Uint8Array(jpeg)], { type: "image/jpeg" }), "piece.jpg");
+  return String((await graph(`${PHONE_ID}/media`, { method: "POST", body: form })).id);
+}
+
+export async function createTemplate(name: string, components: unknown[]): Promise<{ status: string }> {
+  const { account } = await accountIds();
+  const r = await graph(`${account}/message_templates`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, language: "en", category: "MARKETING", components }),
+  });
+  return { status: String(r.status ?? "PENDING") };
+}
+
+export async function templateStatuses(): Promise<Map<string, { status: string; reason: string }>> {
+  const { account } = await accountIds();
+  const out = new Map<string, { status: string; reason: string }>();
+  const r = await graph(`${account}/message_templates?fields=name,status,rejected_reason&limit=250`);
+  for (const t of r.data ?? []) out.set(String(t.name), { status: String(t.status), reason: t.rejected_reason && t.rejected_reason !== "NONE" ? String(t.rejected_reason) : "" });
+  return out;
+}
+
+export const sendTemplate = (phone: string, name: string, components: unknown[]) =>
+  post({ ...to(phone), type: "template", template: { name, language: { code: "en" }, components } });
+
+/** Meta's own view of our number: GREEN, YELLOW or RED, and how many people a day we may start a chat with (0 = not known). */
+export async function numberHealth(): Promise<{ quality: string; limit: number }> {
+  const ask = (f: string) => graph(`${PHONE_ID}?fields=${f}`).catch(() => ({}));
+  const [q, l] = await Promise.all([ask("quality_rating"), ask("whatsapp_business_manager_messaging_limit")]);
+  const tier = String(l.whatsapp_business_manager_messaging_limit ?? "");
+  const n = /UNLIMITED/i.test(tier) ? 1_000_000 : Number(/(\d+)/.exec(tier)?.[1] ?? 0) * (/\dK/i.test(tier) ? 1000 : 1);
+  return { quality: String(q.quality_rating ?? "UNKNOWN"), limit: n };
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
 // ---------- customer photos ----------
 /** Download a photo the customer sent (Meta keeps it for a limited time). Returns null if it is gone. */
 export async function fetchMedia(mediaId: string): Promise<{ data: Buffer; mime: string } | null> {
@@ -130,7 +203,7 @@ export type Inbound = {
   /** WhatsApp id of the message the customer swiped to reply to (a card, usually). */
   replyTo?: string;
 };
-export type StatusUpdate = { waMessageId: string; status: string; error?: string };
+export type StatusUpdate = { waMessageId: string; status: string; error?: string; code?: number };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Pull the messages and delivery ticks out of a webhook body. Ignores anything not for our number. */
@@ -171,7 +244,7 @@ export function parseWebhook(body: any): { messages: Inbound[]; statuses: Status
       for (const s of v.statuses ?? []) {
         if (s?.id && s?.status) {
           const e = s.errors?.[0];
-          statuses.push({ waMessageId: String(s.id), status: String(s.status), ...(e ? { error: String(e.error_data?.details || e.message || e.title || `code ${e.code}`).slice(0, 200) } : {}) });
+          statuses.push({ waMessageId: String(s.id), status: String(s.status), ...(e ? { error: String(e.error_data?.details || e.message || e.title || `code ${e.code}`).slice(0, 200), code: Number(e.code) || 0 } : {}) });
         }
       }
     }

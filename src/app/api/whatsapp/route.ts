@@ -3,6 +3,7 @@
 import { after } from "next/server";
 import { respond } from "@/lib/agent";
 import * as chat from "@/lib/chat-store";
+import { campaignReply, campaignStatus } from "@/lib/campaigns";
 import { notifyOwner } from "@/lib/push";
 import { audit, unsubscribeContact } from "@/lib/store";
 import { parseWebhook, verifyHandshake, verifySignature, whatsapp, type Inbound } from "@/lib/wa";
@@ -24,6 +25,10 @@ const STOP = /^\s*(stop|unsubscribe|opt\s*out|बंद\s*करो|बंद)\s
 
 async function save(m: Inbound): Promise<{ id: string; reply: boolean } | null> {
   const convo = await chat.openConversation(m.phone, m.name);
+  // STOP typed, or the "Stop updates" button on a campaign message.
+  const stop = m.buttonId === "campaign:stop" || (m.type === "text" && STOP.test(m.text));
+  // Answering a campaign? Put that message in the chat first. Best effort: results must never cost a customer their reply.
+  await campaignReply(m.phone, convo.id, stop).catch((e) => console.error("Campaign reply not counted:", e));
   const row = await chat.addMessage({
     conversationId: convo.id, direction: "in", sender: "customer", waMessageId: m.waMessageId,
     kind: m.type === "image" ? "image" : "text",
@@ -38,7 +43,7 @@ async function save(m: Inbound): Promise<{ id: string; reply: boolean } | null> 
   // Meta sent this message again, usually because an earlier try failed half way. Answer it if nobody has yet:
   // respond() itself does nothing when the chat is already answered.
   if (!row) return { id: convo.id, reply: m.type !== "other" && chat.botMayReply(await chat.getBotSettings(), convo.phone, convo.status) };
-  if (m.type === "text" && STOP.test(m.text)) {
+  if (stop) {
     await unsubscribeContact(m.phone);
     // Remember it in the chat too: the assistant then answers only real questions, never a bare "ok".
     await chat.patchState(convo.id, (st) => ({ ...st, optedOut: true }));
@@ -74,6 +79,8 @@ export async function POST(req: Request) {
   const toAnswer = new Set<string>();
   try {
     for (const s of statuses) {
+      // Campaign results are kept with the campaign: an undelivered offer is not something the owner must fix in a chat.
+      if (await campaignStatus(s.waMessageId, s.status, s.error, s.code).catch(() => false) && s.status === "failed") continue;
       if (s.status === "failed") {
         // Accepted, then not delivered: the customer got nothing, so the owner must know.
         const why = s.error || "WhatsApp could not deliver it";

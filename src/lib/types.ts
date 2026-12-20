@@ -143,6 +143,45 @@ export interface Contact {
   optInSource: string;
   consentText: string;
   unsubscribedAt: string | null;
+  /** Lists this person was imported in, e.g. "Past customers". */
+  groups?: string[];
+}
+
+// ---------- WhatsApp campaigns ----------
+/** text: words only · photo: one piece · catalogue: 2 to 10 pieces the customer swipes through */
+export type TemplateKind = "text" | "photo" | "catalogue";
+export interface WaTemplate {
+  name: string;
+  title: string;
+  kind: TemplateKind;
+  body: string;
+  pieces: { code: string; name: string; price: number }[];
+  /** Meta's word: PENDING, APPROVED, REJECTED, PAUSED, DISABLED… */
+  status: string;
+  reason: string;
+  createdAt: string;
+}
+export type CampaignStatus = "running" | "paused" | "done" | "cancelled";
+export interface Campaign {
+  id: string;
+  name: string;
+  template: string;
+  /** Empty means everyone who agreed. */
+  group: string;
+  scheduledAt: string;
+  status: CampaignStatus;
+  dailyLimit: number;
+  /** Why it paused, in plain words. */
+  note: string;
+  createdAt: string;
+}
+export interface CampaignStats {
+  total: number; queued: number; sent: number; delivered: number; read: number; replied: number; failed: number; skipped: number; stopped: number;
+}
+export interface Recipient {
+  id: string; campaignId: string; phone: string;
+  status: "queued" | "sending" | "sent" | "delivered" | "read" | "failed" | "skipped";
+  waMessageId: string; error: string; sentAt: string | null; repliedAt: string | null; optedOutAt: string | null;
 }
 
 export interface AuditEntry {
@@ -171,6 +210,8 @@ export interface ChatState {
   flagNotes?: { reason: string; note: string }[];
   /** The customer wrote STOP: no marketing, and the assistant stays quiet unless they ask something real. */
   optedOut?: boolean;
+  /** The last campaign message this customer answered, so the assistant knows what "this one" means. */
+  campaign?: { text: string; codes: string[]; at: string };
   /** The newest customer message the assistant has answered. Anything newer still needs a reply. */
   answeredIn?: string;
 }

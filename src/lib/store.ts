@@ -11,7 +11,7 @@ import { revalidateTag } from "next/cache";
 import { seedProducts, weavers as seedWeavers } from "@/data/catalog";
 import { DEFAULT_MAX_DISCOUNT_PCT } from "@/config/site";
 import { emptyRules } from "./bargain";
-import type { AuditEntry, ChatMessage, Contact, Conversation, Media, Order, OrderItem, Product, SalesRules, Trial, Weaver } from "./types";
+import type { AuditEntry, Campaign, ChatMessage, Contact, Conversation, Media, Order, OrderItem, Product, Recipient, SalesRules, Trial, WaTemplate, Weaver } from "./types";
 
 const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SB_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -46,6 +46,10 @@ export interface FileDb {
   /** WhatsApp conversations and their messages (see chat-store.ts). */
   chats?: Conversation[];
   chatMessages?: ChatMessage[];
+  /** WhatsApp campaigns (see campaigns.ts). */
+  templates?: WaTemplate[];
+  campaigns?: Campaign[];
+  recipients?: Recipient[];
   /** Phones and browsers that get the assistant app's notifications (see push.ts). */
   pushSubs?: { endpoint: string; p256dh: string; auth: string; level: "all" | "important"; device: string; createdAt: string }[];
 }
@@ -122,7 +126,7 @@ function toTrial(r: any): Trial {
 }
 function toContact(r: any): Contact {
   return { phone: r.phone, name: r.name ?? "", society: r.society ?? "", optInAt: r.opt_in_at,
-    optInSource: r.opt_in_source ?? "", consentText: r.consent_text ?? "", unsubscribedAt: r.unsubscribed_at };
+    optInSource: r.opt_in_source ?? "", consentText: r.consent_text ?? "", unsubscribedAt: r.unsubscribed_at, groups: r.segments ?? [] };
 }
 /** Tag on the shoppers' cached piece list (shop-cache.ts). */
 export const SHOP_TAG = "shop-products";
@@ -592,9 +596,26 @@ export async function saveContact(c: { phone: string; name: string; society: str
   }
   if (c.consent) await audit("customer", "consent.opt_in", `${c.phone} via ${c.consent.source}`);
 }
-export async function listContacts(): Promise<Contact[]> {
-  if (usingSupabase) return list(await sb().from("contacts").select("*").order("created_at", { ascending: false }).limit(1000)).map(toContact);
-  return readDb().contacts;
+/** Newest customers first. `find` looks for part of a name or number. */
+export async function listContacts(find = "", limit = 1000): Promise<Contact[]> {
+  const f = find.replace(/[^\p{L}\p{N} ]/gu, "").trim();
+  if (usingSupabase) {
+    let q = sb().from("contacts").select("*");
+    if (f) q = q.or(`name.ilike.%${f}%,phone.ilike.%${f.replace(/ /g, "")}%`);
+    return list(await q.order("created_at", { ascending: false }).limit(limit)).map(toContact);
+  }
+  return readDb().contacts.filter((c) => !f || c.name.toLowerCase().includes(f.toLowerCase()) || c.phone.includes(f.replace(/ /g, ""))).slice(0, limit);
+}
+/** True totals, however long the list is. */
+export async function countContacts(): Promise<{ all: number; optedIn: number }> {
+  if (usingSupabase) {
+    const head = () => sb().from("contacts").select("id", { count: "exact", head: true });
+    const [a, o] = await Promise.all([head(), head().not("opt_in_at", "is", null).is("unsubscribed_at", null)]);
+    check(a as never); check(o as never);
+    return { all: a.count ?? 0, optedIn: o.count ?? 0 };
+  }
+  const all = readDb().contacts;
+  return { all: all.length, optedIn: all.filter((c) => c.optInAt && !c.unsubscribedAt).length };
 }
 
 // ---------- audit log ----------

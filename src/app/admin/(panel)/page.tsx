@@ -5,7 +5,7 @@ import { aiEnabled } from "@/lib/ai";
 import { inr } from "@/lib/format";
 import { inboxWaiting } from "@/lib/chat-store";
 import { razorpayConfigured } from "@/lib/razorpay";
-import { listAudit, listContacts, listOrders, listProducts } from "@/lib/store";
+import { countContacts, listAudit, listContacts, listOrders, listProducts } from "@/lib/store";
 
 const Card = ({ label, value, note, href }: { label: string; value: string; note?: string; href?: string }) => {
   const body = (
@@ -21,7 +21,7 @@ const Card = ({ label, value, note, href }: { label: string; value: string; note
 const box = "rounded-2xl border border-line/70 bg-white p-5 shadow-[0_1px_2px_rgb(0_0_0/0.03)] sm:p-6";
 
 export default async function Overview() {
-  const [orders, products, contacts, log] = await Promise.all([listOrders(), listProducts({ includeHidden: true }), listContacts(), listAudit()]);
+  const [orders, products, contacts, log, people] = await Promise.all([listOrders(), listProducts({ includeHidden: true }), listContacts(), listAudit(), countContacts()]);
   const today = new Date().toDateString();
   const real = orders.filter((o) => !["pending_payment", "cancelled"].includes(o.status));
   const todays = real.filter((o) => new Date(o.createdAt).toDateString() === today);
@@ -57,7 +57,8 @@ export default async function Overview() {
             <li className="flex min-h-12 items-center justify-between gap-3"><span>{unpaid} {unpaid === 1 ? "order" : "orders"} awaiting payment</span><Link href="/admin/orders?status=pending_payment" className="font-semibold text-peacock underline underline-offset-4">Open unpaid</Link></li>
             <li className="flex min-h-12 items-center justify-between gap-3"><span>{toPack} new {toPack === 1 ? "order" : "orders"} to pack</span><Link href="/admin/orders?status=new" className="font-semibold text-peacock underline underline-offset-4">Open orders</Link></li>
             <li className="flex min-h-12 items-center justify-between gap-3"><span>{plural(products.filter((p) => p.status === "draft").length, "draft")} awaiting approval</span><Link href="/admin/products?status=draft" className="font-semibold text-peacock underline underline-offset-4">Open drafts</Link></li>
-            <li className="flex min-h-12 items-center justify-between gap-3"><span>{contacts.length} {contacts.length === 1 ? "customer" : "customers"} on your list</span><Link href="/admin/customers" className="font-semibold text-peacock underline underline-offset-4">Open customers</Link></li>
+            <li className="flex min-h-12 items-center justify-between gap-3"><span>{people.all.toLocaleString("en-IN")} {people.all === 1 ? "customer" : "customers"} on your list</span><Link href="/admin/customers" className="font-semibold text-peacock underline underline-offset-4">Open customers</Link></li>
+            <li className="flex min-h-12 items-center justify-between gap-3"><span>Send an offer or catalogue on WhatsApp</span><Link href="/admin/campaigns" className="font-semibold text-peacock underline underline-offset-4">Open campaigns</Link></li>
           </ul>
         </section>
 
@@ -77,10 +78,10 @@ export default async function Overview() {
 
         <section className={box}>
           <h2 className="display text-[1.3rem]">WhatsApp opt-ins</h2>
-          <p className="mt-1 text-sm text-muted">{optIns.length} people have agreed to receive drops.</p>
+          <p className="mt-1 text-sm text-muted">{people.optedIn.toLocaleString("en-IN")} people have agreed to receive drops.{people.optedIn > optIns.length ? " Sources below are from the newest 1,000 customers." : ""}</p>
           <ul className="mt-3 space-y-1.5 text-sm">
             {Object.entries(bySource).map(([s, n]) => <li key={s} className="flex justify-between"><span className="capitalize">{s.replace("_", " ")}</span><span className="font-semibold">{n}</span></li>)}
-            {optIns.length === 0 && <li className="text-muted">No opt-ins yet. They come from checkout and (from Phase 2) QR codes.</li>}
+            {optIns.length === 0 && <li className="text-muted">No opt-ins yet. They come from checkout and from lists you import in Campaigns.</li>}
           </ul>
         </section>
 
@@ -91,7 +92,6 @@ export default async function Overview() {
             <li className="flex min-h-11 items-center justify-between"><span>WhatsApp number and quality rating</span><span className="text-muted">Phase 2</span></li>
             <li className="flex min-h-11 items-center justify-between"><span>AI sales agent and chat handovers</span><span className="text-muted">Phase 3</span></li>
             <li className="flex min-h-11 items-center justify-between"><span>Courier (Shiprocket)</span><span className="text-muted">Phase 3</span></li>
-            <li className="flex min-h-11 items-center justify-between"><span>Broadcasts and drop scheduler</span><span className="text-muted">Phase 4</span></li>
           </ul>
         </section>
       </div>

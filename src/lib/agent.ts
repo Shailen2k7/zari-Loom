@@ -470,6 +470,8 @@ async function toTurns(c: Ctx, history: ChatMessage[]): Promise<Turn[]> {
         } else if (sim) {
           push("user", [{ type: "image", source: { type: "base64", media_type: sim[1] as "image/jpeg", data: sim[2] } }, { type: "text", text: m.body ? `[Customer sent this photo] ${m.body}` : "[Customer sent this photo]" }]);
         } else push("user", [{ type: "text", text: `[Customer sent a photo${m.body ? `: ${m.body}` : ""}]` }]);
+      } else if (String(m.meta.buttonId ?? "").startsWith("campaign:")) {
+        push("user", [{ type: "text", text: `[Customer tapped "${m.body}" on the offer message we sent: show them pieces now]` }]);
       } else if (m.meta.buttonId) {
         const [act, code] = String(m.meta.buttonId).split(":");
         const p = byCode(c, code);
@@ -506,6 +508,8 @@ function situation(c: Ctx) {
     offers.length ? `Special prices already agreed in this chat: ${offers.join(", ")}.` : "No special prices agreed yet.",
     c.state.shown?.length ? `Cards already shown (newest last): ${c.state.shown.slice(-8).join(", ")}. Show something new unless they ask to see one again.` : "No cards shown yet.",
     c.state.orderId ? `An order was already created in this chat: ${c.state.orderId}.` : "",
+    c.state.campaign && Date.now() - new Date(c.state.campaign.at).getTime() < 14 * 86_400_000
+      ? `We sent this customer an offer message: "${c.state.campaign.text}"${c.state.campaign.codes.length ? ` It showed pieces ${c.state.campaign.codes.join(", ")}.` : ""} They are probably answering it, so "this", "the first one" or "price?" means those pieces. Do not greet them as a stranger.` : "",
     c.state.optedOut ? "This customer wrote STOP. Answer only a real question about a piece or an order. If their message is not a question (ok, thanks, don't reply), call no tool at all: silence is the right answer." : "",
     "If the customer's last message is only a goodbye or thanks after you already said goodbye, you may stay silent by calling no tool.",
   ].filter(Boolean).join("\n");
