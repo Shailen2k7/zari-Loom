@@ -85,6 +85,9 @@ export async function POST(req: Request) {
         // Accepted, then not delivered: the customer got nothing, so the owner must know.
         const why = s.error || "WhatsApp could not deliver it";
         const convoId = await chat.markFailed(s.waMessageId, why);
+        // Keep Meta's reason, so a message that silently never arrived can always be explained.
+        if (!convoId) console.error(`WhatsApp did not deliver ${s.waMessageId}: ${why} (code ${s.code ?? 0})`);
+        await audit("whatsapp", "wa.failed", `${why} (code ${s.code ?? 0})`.slice(0, 300)).catch(() => {});
         const c = convoId ? await chat.getConversation(convoId) : null;
         if (c) await chat.updateConversation(c.id, { needsOwner: c.needsOwner.includes("Not delivered") ? c.needsOwner : [c.needsOwner, `Not delivered: ${why}`].filter(Boolean).join(" · ") });
       } else await chat.setMessageStatus(s.waMessageId, s.status);

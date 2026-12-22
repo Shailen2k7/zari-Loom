@@ -172,7 +172,15 @@ export async function sendTest(templateName: string, phone: string) {
   if (!t) throw new WaError("This message no longer exists.");
   const pieces = await currentPieces(t);
   if (typeof pieces === "string") throw new WaError(pieces);
-  await sendTemplate(phone, t.name, sendParts(t, await mediaFor(t, pieces)));
+  const waId = await sendTemplate(phone, t.name, sendParts(t, await mediaFor(t, pieces)));
+  // Keep the test in the owner's own chat: its delivery (or Meta's reason for not delivering it) shows up there,
+  // and tapping its buttons behaves exactly as it will for a customer.
+  const convo = await chat.openConversation(phone, "");
+  await chat.addMessage({
+    conversationId: convo.id, direction: "out", sender: "owner", kind: "note", waMessageId: waId, status: "sent",
+    body: `Test of "${t.title}" sent to this number. If it does not arrive, the reason from WhatsApp will show here.`, meta: { test: t.name },
+  });
+  await chat.patchState(convo.id, (s) => ({ ...s, campaign: { text: t.body.slice(0, 600), codes: t.pieces.map((p) => p.code), at: new Date().toISOString() } }));
 }
 
 // ---------- campaigns ----------
