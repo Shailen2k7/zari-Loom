@@ -91,6 +91,13 @@ export const whatsapp: Transport = {
   },
 };
 
+/** A video the owner sends from the inbox. WhatsApp plays MP4 and 3GP up to 16 MB. */
+export const sendVideo = (phone: string, link: string, caption?: string) =>
+  post({ ...to(phone), type: "video", video: { link, ...(caption ? { caption: cut(caption, 1024) } : {}) } });
+/** Any other file (PDF, a phone video WhatsApp cannot play, a large video): arrives as a download. */
+export const sendDocument = (phone: string, link: string, filename: string, caption?: string) =>
+  post({ ...to(phone), type: "document", document: { link, filename: cut(filename || "file", 240), ...(caption ? { caption: cut(caption, 1024) } : {}) } });
+
 /** Used by the dashboard test chat and the automated tests: nothing is sent anywhere. */
 export const silent: Transport = {
   text: async () => "", image: async () => "", card: async () => "", seen: async () => {},
@@ -178,10 +185,11 @@ export async function fetchMedia(mediaId: string): Promise<{ data: Buffer; mime:
     const { url, mime_type } = (await meta.json()) as { url?: string; mime_type?: string };
     // Only ever follow Meta's own media hosts with our token.
     if (!url || !/^https:\/\/[\w.-]+\.(fbcdn\.net|facebook\.com|whatsapp\.net)\//.test(url)) return null;
-    const file = await fetch(url, { headers: { Authorization: `Bearer ${TOKEN}` }, signal: AbortSignal.timeout(15_000) });
+    const file = await fetch(url, { headers: { Authorization: `Bearer ${TOKEN}` }, signal: AbortSignal.timeout(45_000) });
     if (!file.ok) return null;
     const data = Buffer.from(await file.arrayBuffer());
-    if (data.length > 8 * 1024 * 1024) return null;
+    // Videos are up to 16 MB and files up to 100 MB on WhatsApp; storage takes up to 50 MB.
+    if (data.length > 50 * 1024 * 1024) return null;
     return { data, mime: mime_type || file.headers.get("content-type") || "image/jpeg" };
   } catch {
     return null;
@@ -198,6 +206,9 @@ export type Inbound = {
   text: string;
   buttonId?: string;
   mediaId?: string;
+  /** For media: its file type and, for documents, the name the customer's phone gave it. */
+  mime?: string;
+  fileName?: string;
   /** For "other": what it was (sticker, location, document…). */
   what?: string;
   /** WhatsApp id of the message the customer swiped to reply to (a card, usually). */
@@ -207,6 +218,23 @@ export type StatusUpdate = { waMessageId: string; status: string; error?: string
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Pull the messages and delivery ticks out of a webhook body. Ignores anything not for our number. */
+// WhatsApp sends "unsupported" for things it never shares with business apps (view-once, polls, edits, events...).
+// Newer API versions say which kind in unsupported.type; older ones say nothing, so fall back to a plain label.
+const UNSUPPORTED: Record<string, string> = {
+  view_once: "view-once photo or video", poll: "poll", edit: "edited message", event: "event invite",
+  live_location: "live location", channel_invite: "channel link", album: "photo album", unknown: "message WhatsApp does not share",
+};
+/* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+function otherKind(m: any): string {
+  if (m.type === "unsupported") {
+    const t = String(m.unsupported?.type ?? m.errors?.[0]?.error_data?.details ?? "").toLowerCase();
+    const hit = Object.keys(UNSUPPORTED).find((k) => t.includes(k) || t.includes(k.replace("_", " ")));
+    return UNSUPPORTED[hit ?? "unknown"];
+  }
+  if (m.type === "video") return "video";
+  if (m.type === "document") return "file";
+  return String(m.type ?? "message").replace(/_/g, " ");
+}
 export function parseWebhook(body: any): { messages: Inbound[]; statuses: StatusUpdate[] } {
   const messages: Inbound[] = [], statuses: StatusUpdate[] = [];
   if (body?.object !== "whatsapp_business_account") return { messages, statuses };
@@ -226,7 +254,7 @@ export function parseWebhook(body: any): { messages: Inbound[]; statuses: Status
           messages.push({ ...base, type: "button", text: String(r?.title ?? ""), buttonId: String(r?.id ?? "") });
         } else if (m.type === "button") messages.push({ ...base, type: "button", text: String(m.button?.text ?? ""), buttonId: String(m.button?.payload ?? "") });
         else if (m.type === "image") messages.push({ ...base, type: "image", text: String(m.image?.caption ?? "").slice(0, 1000), mediaId: String(m.image?.id ?? "") });
-        else if (m.type === "audio") messages.push({ ...base, type: "voice", text: "" });
+        else if (m.type === "audio") messages.push({ ...base, type: "voice", text: "", mediaId: String(m.audio?.id ?? ""), mime: String(m.audio?.mime_type ?? "audio/ogg") });
         else if (m.type === "reaction" || m.type === "system") continue; // a thumbs-up is not a question
         else if (m.type === "sticker") messages.push({ ...base, type: "other", text: "", what: "sticker" });
         else if (m.type === "location") {
@@ -239,7 +267,11 @@ export function parseWebhook(body: any): { messages: Inbound[]; statuses: Status
         } else if (m.type === "document" && /^image\//.test(String(m.document?.mime_type ?? ""))) {
           messages.push({ ...base, type: "image", text: String(m.document?.caption ?? "").slice(0, 1000), mediaId: String(m.document?.id ?? "") });
         }
-        else messages.push({ ...base, type: "other", text: "", what: String(m.type ?? "message") });
+        else if (m.type === "video" || m.type === "document") {
+          const f = m[m.type] ?? {};
+          messages.push({ ...base, type: "other", text: String(f.caption ?? "").slice(0, 1000), what: otherKind(m), mediaId: String(f.id ?? ""), mime: String(f.mime_type ?? ""), fileName: String(f.filename ?? "").slice(0, 200) });
+        }
+        else messages.push({ ...base, type: "other", text: String(m[m.type]?.caption ?? "").slice(0, 300), what: otherKind(m) });
       }
       for (const s of v.statuses ?? []) {
         if (s?.id && s?.status) {

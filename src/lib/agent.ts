@@ -19,6 +19,8 @@ import { fetchMedia, WaError, type Transport } from "./wa";
 
 export const agentEnabled = Boolean(process.env.ANTHROPIC_API_KEY);
 const MODEL = process.env.WHATSAPP_AI_MODEL || "claude-opus-5-5";
+/** How hard the assistant thinks before each reply. Lower answers faster; the price rules are enforced in code either way. */
+const EFFORT = ((process.env.WHATSAPP_AI_EFFORT || "").match(/^(low|medium|high)$/)?.[0] ?? "medium") as "low" | "medium" | "high";
 const MAX_STEPS = 7;
 const HISTORY = 40;
 
@@ -555,7 +557,7 @@ async function think(c: Ctx): Promise<ReplyResult> {
   for (let step = 0; step < MAX_STEPS; step++) {
     const res = await client().messages.create({
       model: MODEL, max_tokens: 4000, system, tools: TOOLS, messages: turns,
-      thinking: { type: "adaptive" }, output_config: { effort: "medium" },
+      thinking: { type: "adaptive" }, output_config: { effort: EFFORT },
     });
     usage.input += res.usage.input_tokens; usage.output += res.usage.output_tokens; usage.cached += res.usage.cache_read_input_tokens ?? 0;
     if (res.stop_reason === "refusal") return { ok: false, reason: "The assistant declined to answer this message.", usage };
@@ -626,11 +628,12 @@ export async function respond(conversationId: string, transport: Transport, opts
   let answered = "";
   try {
     for (let round = 0; round < 3; round++) {
-      const convo = await chat.getConversation(conversationId);
+      // Everything the reply needs is fetched at the same time, not one after another.
+      const catalogue = Promise.all([store.listProducts(), store.listSalesRules(), store.getDefaultDiscount()]);
+      catalogue.catch(() => {});
+      const [convo, settings, history] = await Promise.all([chat.getConversation(conversationId), chat.getBotSettings(), chat.listMessages(conversationId, 12)]);
       if (!convo) return { ok: false, reason: "chat not found" };
-      const settings = await chat.getBotSettings();
       if (!chat.botMayReply(settings, convo.phone, convo.status)) return { ok: false, reason: "assistant is off for this chat" };
-      const history = await chat.listMessages(conversationId, 12);
       const real = history.filter((m) => m.kind !== "note");
       const last = real[real.length - 1];
       const newestIn = [...real].reverse().find((m) => m.direction === "in");
@@ -642,7 +645,7 @@ export async function respond(conversationId: string, transport: Transport, opts
       if (!newestIn || done) break;
       answered = newestIn.id;
       await transport.seen(newestIn.waMessageId);
-      const [all, rules, defaultPct] = await Promise.all([store.listProducts(), store.listSalesRules(), store.getDefaultDiscount()]);
+      const [all, rules, defaultPct] = await catalogue;
       const ctx: Ctx = { convo, transport, products: sellable(all, rules), rules, defaultPct, state: convo.state ?? {}, stopped: false, delivered: 0,
         recent: real.filter((m) => m.sender === "ai" && m.kind === "text").slice(-6).map((m) => m.body) };
       result = await think(ctx);

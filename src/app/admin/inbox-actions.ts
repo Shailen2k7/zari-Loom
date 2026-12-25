@@ -7,7 +7,8 @@ import { digits } from "@/lib/format";
 import { requireAdmin } from "@/lib/session";
 import { audit } from "@/lib/store";
 import type { BotMode } from "@/lib/types";
-import { silent, waConfigured, WaError, whatsapp } from "@/lib/wa";
+import { fileInfo, fileLink, mediaReady, safePath, uploadTicket } from "@/lib/chat-media";
+import { sendDocument, sendVideo, silent, waConfigured, WaError, whatsapp } from "@/lib/wa";
 
 type Done = { ok: true } | { error: string };
 const fail = (e: unknown, fallback: string): { error: string } => {
@@ -39,6 +40,66 @@ export async function ownerReply(conversationId: string, text: string): Promise<
     return { ok: true };
   } catch (e) {
     return fail(e, "Could not send the message. Please try again.");
+  }
+}
+
+const MB = 1024 * 1024;
+/** Why a photo, video or file cannot go to this chat right now, or "" when it can. */
+async function cannotSend(conversationId: string) {
+  const c = await chat.getConversation(String(conversationId));
+  if (!c) return { c, why: "This chat no longer exists." };
+  if (c.phone.startsWith("sim:")) return { c, why: "This is the test chat. Use + to send a photo as the customer." };
+  if (!waConfigured) return { c, why: "WhatsApp is not connected yet, so files cannot be sent." };
+  if (!mediaReady) return { c, why: "Sending files needs the live database. It works on the website, not on this computer." };
+  if (!c.lastInboundAt || Date.now() - new Date(c.lastInboundAt).getTime() > DAY) return { c, why: "WhatsApp only allows a free reply within 24 hours of the customer's last message." };
+  return { c, why: "" };
+}
+
+/** Step 1 of sending a file: a one-time address the browser uploads it to, straight into storage. */
+export async function mediaTicket(conversationId: string, mime: string, name: string, size: number): Promise<{ ok: true; url: string; path: string } | { error: string }> {
+  await requireAdmin();
+  try {
+    const { why } = await cannotSend(conversationId);
+    if (why) return { error: why };
+    if (size > 50 * MB) return { error: "That file is over 50 MB. WhatsApp cannot send it; try a shorter video or a smaller file." };
+    if (!mime && !name) return { error: "This file cannot be read. Try another one." };
+    return { ok: true, ...(await uploadTicket(String(conversationId), String(mime || "application/octet-stream"), String(name || "file"))) };
+  } catch (e) {
+    return fail(e, "Could not get the file ready. Please try again.");
+  }
+}
+
+/** Step 2: send the uploaded file. Photos and playable videos arrive as such; anything else as a download. */
+export async function ownerMedia(conversationId: string, path: string, name: string, caption: string): Promise<Done> {
+  const who = await requireAdmin();
+  try {
+    const { c, why } = await cannotSend(conversationId);
+    if (why || !c) return { error: why || "This chat no longer exists." };
+    if (!safePath(path) || !path.startsWith(`out/${c.id.replace(/[^\w-]/g, "")}/`)) return { error: "That upload does not belong to this chat." };
+    const info = await fileInfo(path);
+    if (!info) return { error: "The upload did not finish. Please try again." };
+    const mime = info.mime.split(";")[0].trim().toLowerCase();
+    const text = String(caption || "").trim().slice(0, 1000);
+    const file = String(name || "file").slice(0, 200);
+    // Meta fetches the file from this link within seconds; a day is plenty if it retries.
+    const link = await fileLink(path, 24 * 3600);
+    const kind = /^image\/(jpeg|png)$/.test(mime) && info.size <= 5 * MB ? "image"
+      : /^video\/(mp4|3gpp)$/.test(mime) && info.size <= 16 * MB ? "video" : "file";
+    const id = kind === "image" ? await whatsapp.image(c.phone, link, text || undefined)
+      : kind === "video" ? await sendVideo(c.phone, link, text || undefined)
+      : await sendDocument(c.phone, link, file, text || undefined);
+    await chat.addMessage({
+      conversationId: c.id, direction: "out", sender: "owner", kind: kind === "image" ? "image" : "text",
+      body: text || (kind === "image" ? "" : kind === "video" ? "🎥 Video" : `📄 ${file}`),
+      waMessageId: id || undefined, status: "sent",
+      meta: { path, mime, size: info.size, ...(kind === "image" ? {} : { media: { kind, mime, name: file } }) },
+    });
+    const keep = c.needsOwner.split(" · ").filter((f) => /^Send payment details/i.test(f)).join(" · ");
+    await chat.updateConversation(c.id, { status: "human", unread: 0, needsOwner: keep });
+    await audit(who, "chat.owner_media", `${c.phone} ${kind}`);
+    return { ok: true };
+  } catch (e) {
+    return fail(e, "Could not send the file. Please try again.");
   }
 }
 

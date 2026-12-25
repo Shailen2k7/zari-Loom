@@ -144,7 +144,7 @@ export type Alerts = ReturnType<typeof useAlerts>;
 function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}
-      className={`relative h-7 w-12 shrink-0 rounded-full transition ${on ? "bg-peacock" : "bg-line"}`}>
+      className={`relative h-7 w-12 shrink-0 rounded-full transition ${on ? "bg-[#5b5bd6]" : "bg-[#e4e6ea]"}`}>
       <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${on ? "left-[22px]" : "left-0.5"}`} />
     </button>
   );
@@ -158,25 +158,25 @@ export function AlertsSheet({ a, onClose }: { a: Alerts; onClose: () => void }) 
     { v: "all", t: "Every customer message", d: "Also buzz for chats the assistant is answering on its own." },
   ];
   return (
-    <div className="fixed inset-0 z-[70] grid place-items-end bg-deep/55 backdrop-blur-[2px] sm:place-items-center" role="dialog" aria-modal="true" aria-label="Notifications" onClick={onClose}>
-      <div className="pop-in max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[28px] sm:p-7" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-[70] grid place-items-end bg-[#16171d]/30 sm:place-items-center" role="dialog" aria-modal="true" aria-label="Notifications" onClick={onClose}>
+      <div className="pop-in max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-[20px] bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-[#16171d] shadow-[0_24px_64px_rgb(22_23_29/0.18)] sm:rounded-[20px] sm:p-6" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="display text-[1.7rem]">Notifications</h2>
-            <p className="mt-1 text-sm leading-relaxed text-muted">Your phone buzzes the moment a customer needs you, even when this app is closed.</p>
+            <h2 className="text-lg font-semibold">Notifications</h2>
+            <p className="mt-1 text-sm leading-relaxed text-[#878c96]">Your phone buzzes the moment a customer needs you, even when this app is closed.</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted hover:bg-mist">
+          <button type="button" onClick={onClose} aria-label="Close" className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] text-[#878c96] hover:bg-[#f1f2f4]">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
 
-        <div className={`mt-5 flex items-center gap-3.5 rounded-2xl p-4 ${on ? "bg-[#e6f2ea]" : "bg-mist"}`}>
-          <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${on ? "bg-[#1f7a4d] text-white" : "bg-white text-muted ring-1 ring-line"}`}>
+        <div className={`mt-5 flex items-center gap-3.5 rounded-[14px] p-4 ring-1 ${on ? "bg-[#f5f5fe] ring-[#e0defc]" : "bg-[#f7f7f9] ring-[#eceef1]"}`}>
+          <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-[12px] ${on ? "bg-[#5b5bd6] text-white" : "bg-white text-[#878c96] ring-1 ring-[#e4e6ea]"}`}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2.5h-15z" /><path d="M10 21h4" /></svg>
           </span>
           <div className="min-w-0 flex-1">
             <p className="font-semibold">{on ? "On for this device" : a.status === "blocked" ? "Blocked in this browser" : a.status === "needs-install" ? "Add the app to your phone first" : a.status === "unsupported" ? "Not available in this browser" : "Off for this device"}</p>
-            <p className="text-xs leading-relaxed text-muted">
+            <p className="text-xs leading-relaxed text-[#878c96]">
               {on ? "Each phone or computer is switched on separately."
                 : a.status === "blocked" ? "Open this site's settings in the browser, allow notifications, then come back."
                 : a.status === "needs-install" ? "On iPhone, notifications work once the app is on the home screen. The steps are below."
@@ -191,39 +191,39 @@ export function AlertsSheet({ a, onClose }: { a: Alerts; onClose: () => void }) 
           <fieldset className="mt-4 grid gap-2" disabled={a.busy}>
             <legend className="mb-2 text-sm font-semibold">What to buzz for</legend>
             {levels.map((l) => (
-              <label key={l.v} className={`flex cursor-pointer gap-3 rounded-2xl border p-3.5 transition ${a.level === l.v ? "border-peacock bg-tint/50" : "border-line hover:border-peacock/50"}`}>
-                <input type="radio" name="level" checked={a.level === l.v} onChange={() => a.turnOn(l.v)} className="mt-1 h-4 w-4 accent-[#0f4443]" />
-                <span><span className="block text-sm font-semibold">{l.t}</span><span className="block text-xs leading-relaxed text-muted">{l.d}</span></span>
+              <label key={l.v} className={`flex cursor-pointer gap-3 rounded-[12px] border p-3.5 transition ${a.level === l.v ? "border-[#5b5bd6] bg-[#f5f5fe]" : "border-[#e4e6ea] hover:border-[#c9c9f3]"}`}>
+                <input type="radio" name="level" checked={a.level === l.v} onChange={() => a.turnOn(l.v)} className="mt-1 h-4 w-4 accent-[#5b5bd6]" />
+                <span><span className="block text-sm font-semibold">{l.t}</span><span className="block text-xs leading-relaxed text-[#878c96]">{l.d}</span></span>
               </label>
             ))}
           </fieldset>
         )}
 
-        <div className="mt-4 flex items-center justify-between gap-4 rounded-2xl border border-line p-3.5">
-          <span><span className="block text-sm font-semibold">Sound while the app is open</span><span className="block text-xs text-muted">A soft chime for a new message; a brighter one when you are needed.</span></span>
+        <div className="mt-4 flex items-center justify-between gap-4 rounded-[12px] border border-[#e4e6ea] p-3.5">
+          <span><span className="block text-sm font-semibold">Sound while the app is open</span><span className="block text-xs text-[#878c96]">A soft chime for a new message; a brighter one when you are needed.</span></span>
           <Toggle on={a.sound} label="Sound while the app is open" onChange={(v) => { a.setSound(v); if (v) setTimeout(() => a.chime(), 60); }} />
         </div>
 
-        {a.error && <p role="alert" className="mt-3 rounded-xl bg-rose/10 px-3.5 py-2.5 text-sm font-medium text-rose">{a.error}</p>}
-        {on && <button type="button" onClick={a.test} disabled={a.busy} className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-full border border-peacock px-5 text-sm font-semibold text-peacock transition hover:bg-peacock hover:text-white disabled:opacity-50">{a.busy ? "Sending…" : "Send a test notification"}</button>}
+        {a.error && <p role="alert" className="mt-3 rounded-[10px] bg-[#fdecec] px-3.5 py-2.5 text-sm font-medium text-[#c4282d]">{a.error}</p>}
+        {on && <button type="button" onClick={a.test} disabled={a.busy} className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-[10px] border border-[#e4e6ea] px-5 text-sm font-medium text-[#16171d] transition hover:bg-[#f7f7f9] disabled:opacity-50">{a.busy ? "Sending…" : "Send a test notification"}</button>}
 
         {!a.installed && (
-          <div className="mt-5 rounded-2xl bg-deep p-4 text-cream">
+          <div className="mt-5 rounded-[14px] bg-[#f7f7f9] p-4 text-[#16171d] ring-1 ring-[#eceef1]">
             <div className="flex items-center gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/assistant/icon-192.png" alt="" width={44} height={44} className="rounded-xl" />
-              <div><p className="font-semibold">Put the assistant on your phone</p><p className="text-xs text-cream/65">Opens full screen, like WhatsApp, with its own icon.</p></div>
+              <div><p className="font-semibold">Put the assistant on your phone</p><p className="text-xs text-[#878c96]">Opens full screen, with its own icon.</p></div>
             </div>
             {a.canInstall ? (
-              <button type="button" onClick={a.install} className="mt-3.5 inline-flex min-h-11 w-full items-center justify-center rounded-full bg-marigold px-5 text-sm font-semibold text-ink">Install the app</button>
+              <button type="button" onClick={a.install} className="mt-3.5 inline-flex min-h-11 w-full items-center justify-center rounded-[10px] bg-[#5b5bd6] px-5 text-sm font-medium text-white hover:bg-[#4c4cc4]">Install the app</button>
             ) : a.ios ? (
-              <ol className="mt-3.5 space-y-1.5 text-sm text-cream/85">
+              <ol className="mt-3.5 space-y-1.5 text-sm text-[#4a4e57]">
                 <li>1. Open this page in Safari.</li>
                 <li>2. Tap the Share button, then “Add to Home Screen”.</li>
                 <li>3. Open the app from the home screen and turn notifications on here.</li>
               </ol>
             ) : (
-              <p className="mt-3.5 text-sm text-cream/85">In Chrome, open the menu (⋮) and choose “Install app” or “Add to Home screen”.</p>
+              <p className="mt-3.5 text-sm text-[#4a4e57]">In Chrome, open the menu (⋮) and choose “Install app” or “Add to Home screen”.</p>
             )}
           </div>
         )}

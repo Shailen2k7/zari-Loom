@@ -3,6 +3,7 @@
 import { after } from "next/server";
 import { respond } from "@/lib/agent";
 import * as chat from "@/lib/chat-store";
+import { keepInbound } from "@/lib/chat-media";
 import { campaignReply, campaignStatus } from "@/lib/campaigns";
 import { notifyOwner } from "@/lib/push";
 import { audit, unsubscribeContact } from "@/lib/store";
@@ -23,6 +24,22 @@ export async function GET(req: Request) {
 
 const STOP = /^\s*(stop|unsubscribe|opt\s*out|बंद\s*करो|बंद)\s*[.!]*\s*$/i;
 
+// A video or file the customer sent: its caption, or a short label. The player shows the file itself.
+function mediaLabel(m: Inbound): string {
+  if (m.text) return m.text;
+  return m.what === "video" ? "🎥 Video" : `📄 ${m.fileName || "File"}`;
+}
+
+// What the owner sees in the chat for a message nobody can open here.
+function otherLabel(m: Inbound): string {
+  const what = m.what ?? "message";
+  const icon = what === "video" ? "🎥" : what === "file" ? "📄" : what === "sticker" ? "🙂" : "⚠️";
+  const kind = what.charAt(0).toUpperCase() + what.slice(1);
+  if (what === "sticker") return `${icon} Sticker`;
+  if (what === "video" || what === "file") return `${icon} ${kind}${m.text ? `: ${m.text}` : ""}. The assistant cannot open these, so it asked them to type what they need.`;
+  return `${icon} Customer sent a ${what}. WhatsApp does not pass these to business apps, so the assistant asked them to type it.`;
+}
+
 async function save(m: Inbound): Promise<{ id: string; reply: boolean } | null> {
   const convo = await chat.openConversation(m.phone, m.name);
   // STOP typed, or the "Stop updates" button on a campaign message.
@@ -32,14 +49,20 @@ async function save(m: Inbound): Promise<{ id: string; reply: boolean } | null> 
   const row = await chat.addMessage({
     conversationId: convo.id, direction: "in", sender: "customer", waMessageId: m.waMessageId,
     kind: m.type === "image" ? "image" : "text",
-    body: m.type === "voice" ? "🎤 Voice note" : m.type === "other" ? `[${m.what}]` : m.text,
+    body: m.type === "voice" ? "🎤 Voice note" : m.type === "other" ? (m.mediaId ? mediaLabel(m) : otherLabel(m)) : m.text,
     meta: {
       ...(m.buttonId ? { buttonId: m.buttonId } : {}),
       ...(m.mediaId ? { mediaId: m.mediaId } : {}),
       ...(m.replyTo ? { replyTo: m.replyTo } : {}),
       ...(m.type === "voice" ? { unsupported: "voice note" } : m.type === "other" ? { unsupported: m.what } : {}),
+      ...(m.mediaId && m.type !== "image" ? { media: { kind: m.type === "voice" ? "audio" : m.what === "video" ? "video" : "file", mime: m.mime ?? "", name: m.fileName ?? "" } } : {}),
     },
   });
+  // Keep a copy of any photo, video, voice note or file: Meta deletes them after a while.
+  if (row && m.mediaId) {
+    const id = row.id, mediaId = m.mediaId;
+    after(() => keepInbound(id, mediaId).catch((e) => console.error("Could not keep the customer's file:", e)));
+  }
   // Meta sent this message again, usually because an earlier try failed half way. Answer it if nobody has yet:
   // respond() itself does nothing when the chat is already answered.
   if (!row) return { id: convo.id, reply: m.type !== "other" && chat.botMayReply(await chat.getBotSettings(), convo.phone, convo.status) };
@@ -76,7 +99,7 @@ export async function POST(req: Request) {
     return new Response("Bad request", { status: 400 });
   }
   const { messages, statuses } = parseWebhook(body);
-  const toAnswer = new Set<string>();
+  const toAnswer = new Map<string, string>();
   try {
     for (const s of statuses) {
       // Campaign results are kept with the campaign: an undelivered offer is not something the owner must fix in a chat.
@@ -94,7 +117,7 @@ export async function POST(req: Request) {
     }
     for (const m of messages) {
       const r = await save(m);
-      if (r?.reply) toAnswer.add(r.id);
+      if (r?.reply) toAnswer.set(r.id, m.waMessageId);
     }
   } catch (e) {
     // Tell Meta to try again later: the message is not saved yet.
@@ -102,10 +125,12 @@ export async function POST(req: Request) {
     return new Response("Temporarily unavailable", { status: 503 });
   }
   // Answer Meta straight away; the assistant writes its reply after the response has gone.
-  for (const id of toAnswer) {
+  for (const [id, waId] of toAnswer) {
     after(async () => {
       try {
-        await respond(id, whatsapp, { waitMs: 1200 });
+        // Blue ticks and "typing…" reach the customer within a second, while the reply is being written.
+        await whatsapp.seen(waId);
+        await respond(id, whatsapp, { waitMs: 700 });
       } catch (e) {
         console.error("Assistant reply failed:", e);
         await audit("assistant", "chat.error", id).catch(() => {});
